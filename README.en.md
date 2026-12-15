@@ -40,6 +40,7 @@ services:
     environment:
       PORT: 8386
       API_KEY: change-me
+      DATA_DIR: /app/data
       WORKERS: 2
       RATE_LIMIT_PER_MINUTE: 120
     volumes:
@@ -100,7 +101,7 @@ Environment variables override the config file, which overrides defaults. The co
 | --- | --- | --- |
 | `PORT` | `8386` | Listen port |
 | `API_KEY` | `admin@romaji` | Key shared by the API and the pages |
-| `DATA_DIR` | `./data` | Cache and log directory |
+| `DATA_DIR` | `./data` (`/app/data` in the image) | Cache and log directory |
 | `CONFIG_FILE` | `config.conf` | INI config path |
 | `WORKERS` | `2` | Conversion isolates, minimum 1; each loads its own kuromoji dictionary, about 120 MB resident |
 | `RATE_LIMIT_PER_MINUTE` | `120` | Requests per IP per minute |
