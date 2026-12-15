@@ -1205,7 +1205,6 @@ kbd {
 
 /* ---------- kit: login + shared surfaces ---------- */
 .login-remember { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-secondary); padding: 2px; cursor: pointer; }
-.login-remember input { width: 15px; height: 15px; accent-color: var(--accent); }
 .panel-head .hint { text-align: right; }
 .stack { display: grid; gap: 16px; }
 .row-between { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
@@ -1223,8 +1222,9 @@ kbd {
 /* ---------- kit: converter console ---------- */
 .converter-input { min-height: 220px; resize: vertical; font-family: var(--font-mono); line-height: 1.75; }
 .converter-options { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 14px; }
-.converter-options .switch-label { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--text-secondary); cursor: pointer; }
-.converter-options input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent); }
+.converter-options .switch { gap: 8px; }
+.converter-options .switch-label { font-size: 12.5px; color: var(--text-secondary); }
+.converter-notice { margin: 12px 0 0; color: var(--danger); font-size: 12.5px; line-height: 1.5; }
 .converter-meta { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 14px; font-size: 12px; color: var(--text-tertiary); }
 .converter-meta .mono { font-size: 11px; }
 .converter-lines { display: flex; flex-direction: column; }
