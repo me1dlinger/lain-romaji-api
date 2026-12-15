@@ -1,4 +1,4 @@
-/// An error that maps onto the protocol's `{"error": {...}}` envelope.
+/// An error that maps onto the `{"error": {...}}` envelope.
 class ApiError implements Exception {
   const ApiError({
     required this.status,

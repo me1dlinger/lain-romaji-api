@@ -63,7 +63,7 @@ void main() {
       expect(request.options.algorithmVersion, 1);
     });
 
-    test('defaults are the protocol defaults', () {
+    test('defaults are the service defaults', () {
       final request = RomajiConvertRequest.fromJson(convertJson());
       expect(request.cacheKey, isNull);
       expect(request.preferJapanese, isFalse);
@@ -140,7 +140,7 @@ void main() {
     });
   });
 
-  group('protocol limits', () {
+  group('request limits', () {
     test('500 lines are allowed, 501 are not', () {
       final lines = [
         for (var i = 0; i < 500; i++) {'text': '君の名前'},

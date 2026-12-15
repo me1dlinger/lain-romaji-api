@@ -1,5 +1,5 @@
-/// The conversion engine: one warm Kuroshiro instance and the §3 algorithm on
-/// top of it. This class is used inside a worker isolate; it is not shared
+/// The conversion engine: one warm Kuroshiro instance and the conversion
+/// algorithm on top of it. This class is used inside a worker isolate; it is not shared
 /// between isolates.
 library;
 
@@ -69,7 +69,8 @@ class RomajiEngine {
     return EngineConversion(lines: results, failures: failures);
   }
 
-  /// §3.1: clean, convert, reject mixed output, retry per whitespace part.
+  /// Convert one line: clean, convert, reject mixed output, retry per
+  /// whitespace part.
   Future<RomajiLineResult?> convertLine(
     RomajiLineInput line, {
     required bool songIsJapanese,
@@ -113,7 +114,7 @@ class RomajiEngine {
     return RomajiLineResult(text: romaji, words: words);
   }
 
-  /// §3.2: try each token on its own, fall back to slicing the line romaji.
+  /// Convert each token on its own, falling back to slicing the line romaji.
   Future<List<String?>> convertWords(
     String lineRomaji,
     List<String> tokens, {

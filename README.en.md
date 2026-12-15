@@ -69,6 +69,8 @@ Every page except `/health` and static assets checks the login cookie on the ser
 
 ## API
 
+See [docs/API.md](docs/API.md) for complete fields, parameters, examples and error codes.
+
 | Method | Path | Contents |
 | --- | --- | --- |
 | GET | `/api/v1/health` | Engine, cache and queue state, no key required |
@@ -80,20 +82,6 @@ Every page except `/health` and static assets checks the login cookie on the ser
 | GET | `/api/v1/romaji/stats` | Counters, timings and queue |
 | GET | `/health` | Service status |
 
-A `convert` body carries `cacheKey`, `songId`, `songInfo`, `preferJapanese`, `lines[{text,tokens?}]` and `options{includeWords,store,algorithmVersion}`; the response carries `cacheKey`, `engine`, `lines`, `cache{hit,stored}`, `elapsedMs` and `failures`, with `null` for lines that do not convert. A `batch` body is `{"items":[...]}` with the same fields per item and the response is `{"items":[...]}`; more than 8 items returns `413 too_many_items`.
-
-The cache key is `md5(version, songId, contentSignature, infoSignature, preferJapanese)`. Without `cacheKey` the server derives and returns it; with one it recomputes the content signature and returns `400 key_mismatch` on a mismatch, while an `options.algorithmVersion` that differs from the running engine returns `409 engine_version_mismatch`.
-
-`GET /api/v1/romaji/{cacheKey}` answers `200` on a hit (`cache.hit: true`) and `404 not_found` otherwise; `?wait=true` only joins a conversion already in flight and answers `404` when there is none. A request may carry at most 500 lines of 2000 characters and 512 KiB of text, conversion stops at 15 seconds, the queue holds 64 items and excess work returns `429 queue_full`.
-
-```sh
-curl -H 'X-API-Key: admin@romaji' -H 'content-type: application/json' \
-  -d '{"songId":"demo","lines":[{"text":"君の名前を呼ぶよ"}]}' \
-  http://127.0.0.1:8386/api/v1/romaji/convert
-
-curl -H 'X-API-Key: admin@romaji' http://127.0.0.1:8386/api/v1/romaji/stats
-```
-
 ## Authentication
 
 The key is read from the `API_KEY` environment variable, then `[api] api_key` in `config.conf`, then the default `admin@romaji`.
@@ -102,7 +90,7 @@ The key is read from the `API_KEY` environment variable, then `[api] api_key` in
 - Browser pages: `POST /api/auth/login` checks the key and sets `lain_romaji_session` for 12 hours. With remember enabled it also sets `lain_romaji_remember` for 30 days and renews the session automatically.
 - Logout: `POST /api/auth/logout` clears both cookies; `GET /api/auth/session` reports the current session.
 
-An empty `API_KEY` disables the key check and opens every route.
+An empty `API_KEY` disables the key check for the API and `/api/logs`; console pages still require login, and cannot be logged into in that state.
 
 ## Configuration
 

@@ -2,7 +2,7 @@
   "version": 1,
   "cases": [
     {
-      "name": "spec-example",
+      "name": "example",
       "preferJapanese": false,
       "includeWords": true,
       "lines": [

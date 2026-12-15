@@ -1,13 +1,13 @@
 /// The client-side rules, copied verbatim in behaviour.
 ///
 /// The App computes romanization locally today; this service replaces that
-/// computation, so every judgement here is defined by
-/// `docs/lain-romaji-api.md` (§2 and §3) and must not be "improved". A single
-/// different decision would make the App's cached readings and the service's
-/// answers disagree for the same song.
+/// computation, so every judgement here is copied from the App's existing
+/// implementation and must not be "improved". A single different decision
+/// would make the App's cached readings and the service's answers disagree
+/// for the same song.
 library;
 
-/// Hiragana and katakana (the range the protocol specifies).
+/// Hiragana and katakana.
 final RegExp _kanaPattern = RegExp(r'[\u3040-\u30ff\u31f0-\u31ff]');
 
 /// CJK unified ideographs.

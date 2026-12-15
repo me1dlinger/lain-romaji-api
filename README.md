@@ -69,6 +69,8 @@ dart run bin/lain_romaji_api.dart
 
 ## API
 
+完整字段、参数、示例与错误码见 [docs/API.md](docs/API.md)。
+
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/api/v1/health` | 引擎、缓存与队列状态，无需密钥 |
@@ -80,20 +82,6 @@ dart run bin/lain_romaji_api.dart
 | GET | `/api/v1/romaji/stats` | 计数、耗时与队列 |
 | GET | `/health` | 服务状态 |
 
-`convert` 请求体字段为 `cacheKey`、`songId`、`songInfo`、`preferJapanese`、`lines[{text,tokens?}]` 与 `options{includeWords,store,algorithmVersion}`，响应返回 `cacheKey`、`engine`、`lines`、`cache{hit,stored}`、`elapsedMs` 与 `failures`，无法转换的行是 `null`。`batch` 请求体是 `{"items":[...]}`，每项字段与 `convert` 相同，响应为 `{"items":[...]}`；超过 8 项返回 `413 too_many_items`。
-
-缓存键是 `md5(version, songId, contentSignature, infoSignature, preferJapanese)`。省略 `cacheKey` 时由服务计算并返回；提供时服务重新计算内容签名，不一致返回 `400 key_mismatch`；`options.algorithmVersion` 与当前引擎不一致返回 `409 engine_version_mismatch`。
-
-`GET /api/v1/romaji/{cacheKey}` 命中返回 `200`（`cache.hit: true`），未命中返回 `404 not_found`；`?wait=true` 只加入已经进行中的转换，否则仍为 `404`。单次请求最多 500 行、每行 2000 字符、文本合计 512 KiB，转换上限 15 秒，队列上限 64，超出返回 `429 queue_full`。
-
-```sh
-curl -H 'X-API-Key: admin@romaji' -H 'content-type: application/json' \
-  -d '{"songId":"demo","lines":[{"text":"君の名前を呼ぶよ"}]}' \
-  http://127.0.0.1:8386/api/v1/romaji/convert
-
-curl -H 'X-API-Key: admin@romaji' http://127.0.0.1:8386/api/v1/romaji/stats
-```
-
 ## 鉴权
 
 密钥读取顺序：环境变量 `API_KEY` > `config.conf` 的 `[api] api_key` > 默认值 `admin@romaji`。
@@ -102,7 +90,7 @@ curl -H 'X-API-Key: admin@romaji' http://127.0.0.1:8386/api/v1/romaji/stats
 - 浏览器页面：`POST /api/auth/login` 校验密钥，签发 `lain_romaji_session`，有效期 12 小时；勾选保持登录时另发 `lain_romaji_remember`，有效期 30 天，并自动续期会话。
 - 退出登录：`POST /api/auth/logout`，清除两个 Cookie；`GET /api/auth/session` 返回当前会话状态。
 
-`API_KEY` 为空时不校验密钥，所有路由对外开放。
+`API_KEY` 为空时，API 与 `/api/logs` 不校验密钥；控制台页面仍要求登录，且此时无法登录。
 
 ## 配置
 

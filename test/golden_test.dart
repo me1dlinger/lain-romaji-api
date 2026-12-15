@@ -78,7 +78,7 @@ void main() {
     expect(
       names,
       containsAll([
-        'spec-example',
+        'example',
         'kana-only',
         'kanji-heavy',
         'mixed-english',

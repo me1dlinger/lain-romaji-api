@@ -1,4 +1,4 @@
-/// Request models for `/api/v1/romaji/*`, parsed with the protocol's limits.
+/// Request models for `/api/v1/romaji/*`, parsed with the service limits.
 library;
 
 import 'dart:convert';
@@ -6,7 +6,7 @@ import 'dart:convert';
 import '../model/api_error.dart';
 import '../service/romaji_key.dart';
 
-/// Protocol limits (§5.1).
+/// Request limits.
 const int romajiMaxLines = 500;
 const int romajiMaxLineChars = 2000;
 const int romajiMaxTextBytes = 512 * 1024;

@@ -30,7 +30,7 @@ void main() {
     expect(romajiSongInfoSignature('a'), isNot(romajiSongInfoSignature('b')));
   });
 
-  test('the full spec-example key', () {
+  test('the full example key', () {
     expect(
       romajiExpectedCacheKey(
         songId: 'local:/music/椎名林檎/三文ゴシップ/01.flac',

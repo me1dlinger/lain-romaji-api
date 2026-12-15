@@ -50,8 +50,8 @@ void main() {
     test('a credit word inside a lyric is not a credit line', () {
       expect(isLyricContentLine('君の名前を呼ぶよ'), isTrue);
       expect(isLyricContentLine('I wrote the lyrics for you'), isTrue);
-      // The protocol lists `translated`, not `translation`; this line is lyric
-      // content that simply has nothing to romanize.
+      // The credit list includes `translated`, not `translation`; this line is
+      // lyric content that simply has nothing to romanize.
       expect(isLyricContentLine('Translation by: J'), isTrue);
     });
 

@@ -29,7 +29,7 @@ class GoldenCase {
 
 const goldenCases = <GoldenCase>[
   GoldenCase(
-    name: 'spec-example',
+    name: 'example',
     includeWords: true,
     lines: [
       GoldenLine('作詞 : 椎名林檎'),
