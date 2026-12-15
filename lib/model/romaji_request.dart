@@ -1,15 +1,13 @@
 /// Request models for `/api/v1/romaji/*`, parsed with the service limits.
 library;
 
-import 'dart:convert';
-
 import '../model/api_error.dart';
 import '../service/romaji_key.dart';
 
-/// Request limits.
-const int romajiMaxLines = 500;
-const int romajiMaxLineChars = 2000;
-const int romajiMaxTextBytes = 512 * 1024;
+/// Request limits. The console applies the same numbers before it sends.
+const int romajiMaxLines = 300;
+const int romajiMaxLineChars = 1000;
+const int romajiMaxTextChars = 20000;
 const int romajiMaxBatchItems = 8;
 const int romajiMaxBodyBytes = 1024 * 1024;
 
@@ -125,6 +123,7 @@ class RomajiBatchItem {
     if (rawLines is! List<Object?>) {
       throw _invalid('`lines` must be a list');
     }
+    _checkLineCount(rawLines.length);
     final tokens = json['tokens'];
     List<List<String>> tokenLists;
     if (tokens == null) {
@@ -183,21 +182,11 @@ class RomajiBatchRequest {
       );
     }
     final items = <RomajiBatchItem>[];
-    var totalBytes = 0;
     for (final item in raw) {
       if (item is! Map<String, Object?>) {
         throw _invalid('each batch item must be an object');
       }
-      final parsed = RomajiBatchItem.fromJson(item);
-      totalBytes += _textBytes(parsed.lines);
-      items.add(parsed);
-    }
-    if (totalBytes > romajiMaxTextBytes) {
-      throw ApiError(
-        status: 413,
-        code: 'too_many_items',
-        message: 'text exceeds $romajiMaxTextBytes bytes',
-      );
+      items.add(RomajiBatchItem.fromJson(item));
     }
     return RomajiBatchRequest(items: items);
   }
@@ -228,13 +217,7 @@ List<RomajiLineInput> _parseLines(Object? raw) {
   if (raw is! List<Object?>) {
     throw _invalid('`lines` must be a list');
   }
-  if (raw.length > romajiMaxLines) {
-    throw ApiError(
-      status: 413,
-      code: 'too_many_items',
-      message: 'at most $romajiMaxLines lines per song',
-    );
-  }
+  _checkLineCount(raw.length);
   final lines = <RomajiLineInput>[];
   for (final item in raw) {
     lines.add(_parseLine(item));
@@ -265,32 +248,40 @@ RomajiLineInput _parseLine(Object? raw) {
   return RomajiLineInput(text: text, tokens: tokens);
 }
 
-/// Validates per-line and total limits for one song.
-void _checkSongLimits(List<RomajiLineInput> lines) {
-  for (final line in lines) {
-    if (line.text.runes.length > romajiMaxLineChars) {
-      throw ApiError(
-        status: 413,
-        code: 'too_many_items',
-        message: 'line exceeds $romajiMaxLineChars characters',
-      );
-    }
-  }
-  if (_textBytes(lines) > romajiMaxTextBytes) {
+/// Rejects a song with more lines than the cap, before any line is parsed.
+void _checkLineCount(int count) {
+  if (count > romajiMaxLines) {
     throw ApiError(
-      status: 413,
+      status: 422,
       code: 'too_many_items',
-      message: 'text exceeds $romajiMaxTextBytes bytes',
+      message: 'at most $romajiMaxLines lines per song (got $count)',
     );
   }
 }
 
-int _textBytes(List<RomajiLineInput> lines) {
+/// Validates per-line and total limits for one song.
+void _checkSongLimits(List<RomajiLineInput> lines) {
   var total = 0;
-  for (final line in lines) {
-    total += utf8.encode(line.text).length;
+  for (var index = 0; index < lines.length; index++) {
+    final length = lines[index].text.runes.length;
+    if (length > romajiMaxLineChars) {
+      throw ApiError(
+        status: 422,
+        code: 'too_many_items',
+        message:
+            'line ${index + 1} exceeds $romajiMaxLineChars characters '
+            '(got $length)',
+      );
+    }
+    total += length;
   }
-  return total;
+  if (total > romajiMaxTextChars) {
+    throw ApiError(
+      status: 422,
+      code: 'too_many_items',
+      message: 'text exceeds $romajiMaxTextChars characters (got $total)',
+    );
+  }
 }
 
 List<String> _strings(List<Object?> raw, String field) {

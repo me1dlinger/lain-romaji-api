@@ -24,12 +24,17 @@ Map<String, Object?> convertJson({
 };
 
 void expectApiError(void Function() body, int status, String code) {
+  final error = captureApiError(body);
+  expect(error.status, status);
+  expect(error.code, code);
+}
+
+ApiError captureApiError(void Function() body) {
   try {
     body();
     fail('expected an ApiError');
   } on ApiError catch (error) {
-    expect(error.status, status);
-    expect(error.code, code);
+    return error;
   }
 }
 
@@ -141,54 +146,63 @@ void main() {
   });
 
   group('request limits', () {
-    test('500 lines are allowed, 501 are not', () {
+    test('300 lines are allowed, 301 are rejected', () {
       final lines = [
-        for (var i = 0; i < 500; i++) {'text': '君の名前'},
+        for (var i = 0; i < 300; i++) {'text': '君の名前'},
       ];
       expect(
         RomajiConvertRequest.fromJson(convertJson(lines: lines)).lines,
-        hasLength(500),
+        hasLength(300),
       );
-      expectApiError(
+      final error = captureApiError(
         () => RomajiConvertRequest.fromJson(
           convertJson(lines: [...lines, {'text': '君の名前'}]),
         ),
-        413,
-        'too_many_items',
       );
+      expect(error.status, 422);
+      expect(error.code, 'too_many_items');
+      expect(error.message, contains('at most 300 lines per song (got 301)'));
     });
 
-    test('2000 characters are allowed, 2001 are not', () {
-      final ok = 'あ' * 2000;
-      final tooLong = 'あ' * 2001;
+    test('1000 characters are allowed, 1001 are rejected', () {
+      final ok = 'あ' * 1000;
+      final tooLong = 'あ' * 1001;
       expect(
-        RomajiConvertRequest.fromJson(
-          convertJson(lines: [
-            {'text': ok},
-          ]),
-        ).lines.single.text.length,
-        2000,
+        RomajiConvertRequest.fromJson(convertJson(lines: [
+          {'text': ok},
+        ])).lines.single.text.length,
+        1000,
       );
-      expectApiError(
+      final error = captureApiError(
         () => RomajiConvertRequest.fromJson(
           convertJson(lines: [
             {'text': tooLong},
           ]),
         ),
-        413,
-        'too_many_items',
       );
+      expect(error.status, 422);
+      expect(error.code, 'too_many_items');
+      expect(error.message, contains('line 1 exceeds 1000 characters (got 1001)'));
     });
 
-    test('the 512 KiB text budget is enforced', () {
-      // 300 lines of 1800 characters is 540,000 bytes.
+    test('20000 characters are allowed, 20001 are rejected', () {
       final lines = [
-        for (var i = 0; i < 300; i++) {'text': 'あ' * 1800},
+        for (var i = 0; i < 20; i++) {'text': 'あ' * 1000},
       ];
-      expectApiError(
-        () => RomajiConvertRequest.fromJson(convertJson(lines: lines)),
-        413,
-        'too_many_items',
+      expect(
+        RomajiConvertRequest.fromJson(convertJson(lines: lines)).lines,
+        hasLength(20),
+      );
+      final error = captureApiError(
+        () => RomajiConvertRequest.fromJson(
+          convertJson(lines: [...lines, {'text': 'あ'}]),
+        ),
+      );
+      expect(error.status, 422);
+      expect(error.code, 'too_many_items');
+      expect(
+        error.message,
+        contains('text exceeds 20000 characters (got 20001)'),
       );
     });
 

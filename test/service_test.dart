@@ -558,29 +558,66 @@ void main() {
       );
     });
 
-    test('too many lines and a too-long line are 413', () async {
-      final many = await app.handler(
-        _post('/api/v1/romaji/convert', {
-          'songId': 'http-lines',
-          'songInfo': 'x',
-          'lines': [
-            for (var i = 0; i < 501; i++)
-              {'text': '君'},
-          ],
-        }, headers: {'x-api-key': key}),
-      );
-      expect(many.statusCode, 413);
+    test('the three input caps are 422 with precise messages', () async {
+      Future<Map<String, Object?>> errorFor(
+        Map<String, Object?> body,
+      ) async {
+        final response = await app.handler(
+          _post('/api/v1/romaji/convert', body, headers: {'x-api-key': key}),
+        );
+        expect(response.statusCode, 422);
+        return (await _json(response))['error']! as Map<String, Object?>;
+      }
 
-      final long = await app.handler(
-        _post('/api/v1/romaji/convert', {
-          'songId': 'http-long',
-          'songInfo': 'x',
-          'lines': [
-            {'text': 'あ' * 2001},
+      final many = await errorFor({
+        'songId': 'http-lines',
+        'songInfo': 'x',
+        'lines': [
+          for (var i = 0; i < 301; i++) {'text': '君'},
+        ],
+      });
+      expect(many['message'], contains('at most 300 lines per song (got 301)'));
+
+      final long = await errorFor({
+        'songId': 'http-long',
+        'songInfo': 'x',
+        'lines': [
+          {'text': 'あ' * 1001},
+        ],
+      });
+      expect(long['message'], contains('line 1 exceeds 1000 characters (got 1001)'));
+
+      final total = await errorFor({
+        'songId': 'http-total',
+        'songInfo': 'x',
+        'lines': [
+          for (var i = 0; i < 20; i++) {'text': 'あ' * 1000},
+          {'text': 'あ'},
+        ],
+      });
+      expect(
+        total['message'],
+        contains('text exceeds 20000 characters (got 20001)'),
+      );
+    });
+
+    test('a batch item enforces the same line cap', () async {
+      final response = await app.handler(
+        _post('/api/v1/romaji/batch', {
+          'items': [
+            {
+              'songId': 'http-batch-lines',
+              'songInfo': 'x',
+              'lines': [
+                for (var i = 0; i < 301; i++) {'text': '君'},
+              ],
+            },
           ],
         }, headers: {'x-api-key': key}),
       );
-      expect(long.statusCode, 413);
+      expect(response.statusCode, 422);
+      final error = (await _json(response))['error']! as Map<String, Object?>;
+      expect(error['message'], contains('at most 300 lines per song (got 301)'));
     });
 
     test('invalid JSON and invalid bodies are 400', () async {
