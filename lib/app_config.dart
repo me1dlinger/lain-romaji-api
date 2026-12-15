@@ -67,7 +67,7 @@ class AppConfig {
     }
 
     final dataDir = read('DATA_DIR', 'server', 'data_dir', defaultDataDir);
-    final workers = readInt('WORKERS', 'engine', 'workers', 2);
+    final workers = readInt('WORKERS', 'engine', 'workers', 1);
     return AppConfig(
       port: readInt('PORT', 'server', 'port', defaultPort),
       apiKey: read('API_KEY', 'api', 'api_key', defaultApiKey),

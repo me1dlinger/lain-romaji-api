@@ -33,7 +33,7 @@ RUN chmod +x /app/lain_romaji_api
 
 ENV PORT=8386
 ENV DATA_DIR=/app/data
-ENV WORKERS=2
+ENV WORKERS=1
 ENV API_KEY=admin@romaji
 ENV CONFIG_FILE=/app/config.conf
 

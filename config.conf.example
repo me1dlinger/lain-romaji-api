@@ -15,7 +15,7 @@ verify_cache_key = true
 
 [engine]
 # Conversion isolates. Each one loads its own dictionary (about 120 MB).
-workers = 2
+workers = 1
 
 [log]
 enabled = true

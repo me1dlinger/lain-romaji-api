@@ -29,7 +29,7 @@ void main() {
     expect(config.port, 8386);
     expect(config.apiKey, 'admin@romaji');
     expect(config.dataDir, './data');
-    expect(config.workers, 2);
+    expect(config.workers, 1);
     expect(config.rateLimitPerMinute, 120);
     expect(config.verifyCacheKey, isTrue);
     expect(config.requestLogEnabled, isTrue);

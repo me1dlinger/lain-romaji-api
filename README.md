@@ -41,7 +41,7 @@ services:
       PORT: 8386
       API_KEY: change-me
       DATA_DIR: /app/data
-      WORKERS: 2
+      WORKERS: 1
       RATE_LIMIT_PER_MINUTE: 120
     volumes:
       - ./lain-romaji-data:/app/data
@@ -103,7 +103,7 @@ dart run bin/lain_romaji_api.dart
 | `API_KEY` | `admin@romaji` | 接口与页面共用的密钥 |
 | `DATA_DIR` | `./data`（镜像内为 `/app/data`） | 缓存与日志目录 |
 | `CONFIG_FILE` | `config.conf` | INI 配置文件路径 |
-| `WORKERS` | `2` | 转换隔离区数量，最小 1；每个隔离区独立加载 kuromoji 词典，常驻约 120 MB |
+| `WORKERS` | `1` | 转换隔离区数量，最小 1；每个隔离区独立加载 kuromoji 词典，常驻约 150–300 MB |
 | `RATE_LIMIT_PER_MINUTE` | `120` | 每 IP 每分钟请求上限 |
 | `VERIFY_CACHE_KEY` | `true` | 校验客户端提供的缓存键 |
 | `REQUEST_LOG_ENABLED` | `true` | 是否记录请求日志 |
