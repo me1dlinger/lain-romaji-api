@@ -1355,10 +1355,10 @@ String renderFooter() => '''
 const String faviconSvg = '''
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <rect width="64" height="64" rx="16" fill="#0071e3"/>
-  <g fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round">
-    <path d="M17 44V23l22-4v19"/>
-    <circle cx="14" cy="44" r="5" fill="#fff" stroke="none"/>
-    <circle cx="36" cy="38" r="5" fill="#fff" stroke="none"/>
+  <g fill="none" stroke="#fff" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M21 47L32 18l11 29"/>
+    <path d="M25.5 37h13"/>
   </g>
 </svg>
 ''';
+
