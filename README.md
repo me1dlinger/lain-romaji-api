@@ -46,7 +46,10 @@ services:
     volumes:
       - ./lain-romaji-data:/app/data
     restart: unless-stopped
+    mem_limit: 768m
 ```
+
+一个 worker 常驻约 270 MB。容器上限低于约 400 MB 时服务不会加载词典，而是让 `/api/v1/health` 返回 `503` 并在日志里说明，避免反复加载把整台机器拖进交换区。
 
 ### 源码
 
@@ -103,7 +106,10 @@ dart run bin/lain_romaji_api.dart
 | `API_KEY` | `admin@romaji` | 接口与页面共用的密钥 |
 | `DATA_DIR` | `./data`（镜像内为 `/app/data`） | 缓存与日志目录 |
 | `CONFIG_FILE` | `config.conf` | INI 配置文件路径 |
-| `WORKERS` | `1` | 转换隔离区数量，最小 1；每个隔离区独立加载 kuromoji 词典，常驻约 150–300 MB |
+| `WORKERS` | `1` | 转换隔离区数量，最小 1；每个隔离区独立加载 kuromoji 词典，常驻约 270 MB |
+| `REQUEST_TIMEOUT_MS` | `60000` | 单次转换的时间预算，从任务交给 worker 起算 |
+| `MAX_QUEUE` | `32` | 等待 worker 的转换队列长度，满了返回 429 |
+| `MIN_FREE_MEMORY_MB` | `96` | 加载 worker 后要求保留的空闲内存；低于此值引擎保持空闲，`0` 关闭该检查 |
 | `RATE_LIMIT_PER_MINUTE` | `120` | 每 IP 每分钟请求上限 |
 | `VERIFY_CACHE_KEY` | `true` | 校验客户端提供的缓存键 |
 | `REQUEST_LOG_ENABLED` | `true` | 是否记录请求日志 |
@@ -117,8 +123,8 @@ dart run bin/lain_romaji_api.dart
 推送 `v*` 标签构建 `linux/amd64` 与 `linux/arm64` 镜像并推送到 `meidlinger1024/lain-romaji-api`，需要仓库 Secrets 中的 `DOCKERHUB_USERNAME` 与 `DOCKERHUB_TOKEN`。镜像标签为完整版本号与 `latest`。
 
 ```sh
-git tag v1.0.1
-git push origin v1.0.1
+git tag v1.0.2
+git push origin v1.0.2
 ```
 
 ## 开发

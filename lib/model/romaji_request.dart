@@ -8,6 +8,9 @@ import '../service/romaji_key.dart';
 const int romajiMaxLines = 300;
 const int romajiMaxLineChars = 1000;
 const int romajiMaxTextChars = 20000;
+
+/// Tokens are converted one by one, so their count is a CPU cost of its own.
+const int romajiMaxTokens = 8000;
 const int romajiMaxBatchItems = 8;
 const int romajiMaxBodyBytes = 1024 * 1024;
 
@@ -274,6 +277,17 @@ void _checkSongLimits(List<RomajiLineInput> lines) {
       );
     }
     total += length;
+  }
+  final tokens = lines.fold<int>(
+    0,
+    (sum, line) => sum + (line.tokens?.length ?? 0),
+  );
+  if (tokens > romajiMaxTokens) {
+    throw ApiError(
+      status: 422,
+      code: 'too_many_items',
+      message: 'at most $romajiMaxTokens tokens per song (got $tokens)',
+    );
   }
   if (total > romajiMaxTextChars) {
     throw ApiError(

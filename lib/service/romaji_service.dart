@@ -127,14 +127,11 @@ class RomajiService {
   }
 
   /// Converts one song. Reads and writes the cache unless `store=false`.
+  ///
+  /// The cache is consulted before the engine: a stored song is served even
+  /// while the pool is warming up or has stopped for lack of memory, so a
+  /// retry costs nothing on a busy host.
   Future<RomajiConversionResult> convert(RomajiConvertRequest request) async {
-    if (!pool.isReady) {
-      throw const ApiError(
-        status: 503,
-        code: 'engine_unavailable',
-        message: 'the conversion engine is still warming up',
-      );
-    }
     final started = Stopwatch()..start();
     final cacheKey = resolveKey(request);
     final persist = request.options.store && store.enabled;
@@ -153,6 +150,16 @@ class RomajiService {
       } else {
         metrics.recordLookup(hit: false);
       }
+    }
+    if (!pool.isReady) {
+      throw ApiError(
+        status: 503,
+        code: 'engine_unavailable',
+        message: pool.memoryBlocked
+            ? 'the conversion engine is idle because the host is low on memory'
+            : 'the conversion engine is still warming up',
+        retryable: true,
+      );
     }
     final pending = _inFlight[cacheKey];
     if (pending != null) {
@@ -326,6 +333,15 @@ class RomajiService {
     'workersReady': pool.readyWorkers,
     'queueDepth': pool.pendingJobs,
     'rssBytes': ProcessInfo.currentRss,
+    'engineState': pool.engineState,
+    'memory': {
+      'rssBytes': pool.memory?.rssBytes ?? ProcessInfo.currentRss,
+      'availableBytes': pool.memory?.availableBytes ?? 0,
+      'limitBytes': pool.memory?.limitBytes ?? 0,
+      'minFreeBytes': pool.minFreeMemoryBytes,
+      'workerBytes': pool.workerMemoryBytes,
+      'blocked': pool.memoryBlocked,
+    },
   };
 }
 

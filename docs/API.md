@@ -191,7 +191,7 @@ curl http://localhost:8386/health
 ```json
 {
   "ok": true,
-  "version": "1.0.1",
+  "version": "1.0.2",
   "engine": {
     "name": "kuroshiro+kuromoji",
     "version": "kuroshiro@1.0.5/kuromoji@1.0.5 (Dart)",
@@ -204,7 +204,16 @@ curl http://localhost:8386/health
   "workers": 1,
   "workersReady": 1,
   "queueDepth": 0,
-  "rssBytes": 268435456
+  "rssBytes": 268435456,
+  "engineState": "ready",
+  "memory": {
+    "rssBytes": 268435456,
+    "availableBytes": 4294967296,
+    "limitBytes": 0,
+    "minFreeBytes": 100663296,
+    "workerBytes": 314572800,
+    "blocked": false
+  }
 }
 ```
 
@@ -226,6 +235,13 @@ curl http://localhost:8386/health
 | `workersReady` | int | 已完成词典加载、可以接任务的 worker 数 |
 | `queueDepth` | int | 排队中的转换数，与 `queue.pending` 相同 |
 | `rssBytes` | int | 服务进程常驻内存字节数 |
+| `engineState` | string | `ready` 就绪、`starting` 加载中、`blocked` 内存不足未加载 |
+| `memory.rssBytes` | int | 服务进程常驻内存字节数 |
+| `memory.availableBytes` | int | 宿主还允许本进程申请的字节数，0 表示读不到 |
+| `memory.limitBytes` | int | 容器内存上限，0 表示未限制 |
+| `memory.minFreeBytes` | int | 加载 worker 后要求保留的空闲内存 |
+| `memory.workerBytes` | int | 一个 worker 的预估内存占用 |
+| `memory.blocked` | bool | 是否因内存不足停止加载引擎 |
 
 响应带 `Cache-Control: no-store`。
 
@@ -239,7 +255,7 @@ curl http://localhost:8386/health
 curl http://localhost:8386/api/v1/health
 ```
 
-HTTP 200 表示就绪，HTTP 503 表示词典尚未加载完成。字段说明见上一节。
+HTTP 200 表示就绪。HTTP 503 有两种原因，看 `engineState`：`starting` 是词典还在加载，`blocked` 是宿主内存不足、服务主动不加载引擎以免把机器拖进交换区。字段说明见上一节。
 
 ---
 
@@ -261,7 +277,7 @@ HTTP 200 表示就绪，HTTP 503 表示词典尚未加载完成。字段说明�
 | `options.store` | bool | 否 | `true` | 是否读写缓存 |
 | `options.algorithmVersion` | int | 否 | — | 只接受 `1` |
 
-`lines` 中所有行的文本合计不能超过 20000 字符；完整请求体不能超过 1 MiB。`tokens` 只允许出现在批量项里，单首请求顶层带 `tokens` 会被拒绝。
+`lines` 中所有行的文本合计不能超过 20000 字符，`tokens` 合计不能超过 8000 个；完整请求体不能超过 1 MiB。`tokens` 只允许出现在批量项里，单首请求顶层带 `tokens` 会被拒绝。
 
 ```sh
 curl -H 'X-API-Key: admin@romaji' -H 'Content-Type: application/json' \
@@ -329,11 +345,11 @@ curl -H 'X-API-Key: admin@romaji' -H 'Content-Type: application/json' \
 | 400 `key_mismatch` | 提供的 `cacheKey` 与请求内容不一致 |
 | 403 | 密钥缺失或错误，控制台信封 |
 | 409 `engine_version_mismatch` | `options.algorithmVersion` 不是 1 |
-| 413 `too_many_items` | 行数、单行长度、文本总量或请求体超限 |
+| 413 `too_many_items` | 行数、单行长度、文本总量、token 数或请求体超限 |
 | 429 `queue_full` | 转换队列已满，`retryable` 为 `true` |
 | 429 | 触发每 IP 限流，控制台信封，带 `Retry-After` |
-| 503 `engine_unavailable` | 引擎加载中、重启或关闭 |
-| 504 `engine_timeout` | 单次转换超过 15 秒，`retryable` 为 `true` |
+| 503 `engine_unavailable` | 引擎加载中、因内存不足未加载、重启或关闭 |
+| 504 `engine_timeout` | 单次转换超过 60 秒（`REQUEST_TIMEOUT_MS`），`retryable` 为 `true` |
 | 500 `internal` | 未预期异常 |
 
 ---
@@ -750,11 +766,11 @@ curl -H 'X-API-Key: admin@romaji' \
 | 404 | 纯文本 `Route not found` | 路由不存在 |
 | 409 | `engine_version_mismatch` | `options.algorithmVersion` 不是 1 |
 | 413 | `too_many_items` | 请求体超过 1 MiB；批量超过 8 首 |
-| 422 | `too_many_items` | 单首超过 300 行；单行超过 1000 字符；文本合计超过 20000 字符 |
+| 422 | `too_many_items` | 单首超过 300 行；单行超过 1000 字符；文本合计超过 20000 字符；token 合计超过 8000 |
 | 429 | `queue_full` | 转换队列排队数达到 64，`retryable` 为 `true` |
 | 429 | 无 `error` 对象 | `/api/v1/*` 超过每 IP 每分钟 120 次；或登录超过每 IP 每分钟 10 次 |
 | 500 | `internal` | 未预期异常 |
-| 503 | `engine_unavailable` | 引擎仍在加载、worker 重启或服务关闭 |
+| 503 | `engine_unavailable` | 引擎仍在加载、因内存不足未加载、worker 重启或服务关闭 |
 | 504 | `engine_timeout` | 单次转换或 `wait=true` 等待超过 15 秒，`retryable` 为 `true` |
 
 `error` 对象固定包含 `code`、`message`、`retryable`、`requestId`。`retryable` 为 `true` 时可以在退避后重试；`queue_full` 与部分 `engine_unavailable` 属于此类。
@@ -763,11 +779,11 @@ curl -H 'X-API-Key: admin@romaji' \
 
 ## 14. 客户端接入要点
 
-- **批量上限**：单首最多 300 行、每行 1000 字符、文本合计 20000 字符；批量最多 8 首，请求体最多 1 MiB。
+- **批量上限**：单首最多 300 行、每行 1000 字符、文本合计 20000 字符、token 合计 8000 个；批量最多 8 首，请求体最多 1 MiB。
 - **批量原子性**：批量中任意一项失败会让整个请求失败，不会返回部分结果。客户端应按项重试或拆成单首请求。
 - **缓存没有 TTL**：转换结果写入 SQLite 后一直有效，直到按 LRU 淘汰。默认最多 50000 首、4 GiB，超出后淘汰最久未使用的记录。
 - **缓存键**：客户端可以只使用响应返回的 `cacheKey`；若要自己生成，必须复现第 1 节的公式。算法版本变化时键的含义会变化，当前 `algorithmVersion` 为 `1`。
-- **超时**：服务端单次转换上限 15 秒，`wait=true` 的等待上限也是 15 秒。控制台请求超时为 60 秒；收到可重试的 504 或 503 后应退避重试。
+- **超时**：服务端单次转换上限 60 秒（`REQUEST_TIMEOUT_MS`），`wait=true` 的等待上限 15 秒。控制台请求超时为 60 秒；收到可重试的 504 或 503 后应退避重试。超时不会立刻重建 worker，只有同一个 worker 连续两个预算都没有回应才会被替换。
 - **队列**：转换队列最多 64 个任务，满了返回 429 `queue_full`；应按 `Retry-After` 或指数退避重试。
 - **预取**：`prefetch` 的 202 只表示已接受，不保证已经完成；要拿结果仍需读取缓存。预取总是写缓存，忽略 `options.store=false`。
 - **单飞**：相同 `cacheKey` 的并发转换只会执行一次，其余请求等待同一结果；`GET ...?wait=true` 只加入已经存在的转换，不会主动触发转换。

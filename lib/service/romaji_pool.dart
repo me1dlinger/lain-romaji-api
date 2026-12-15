@@ -13,6 +13,7 @@ import 'dart:isolate';
 import '../model/api_error.dart';
 import '../model/romaji_request.dart';
 import '../model/romaji_result.dart';
+import 'memory_guard.dart';
 import 'romaji_dictionary.dart';
 import 'romaji_worker.dart';
 
@@ -70,6 +71,10 @@ class _Slot {
   bool ready = false;
   bool dead = false;
   int? jobId;
+
+  /// Armed after a job on this slot exceeded the timeout: if the same job is
+  /// still running when it fires, the isolate is wedged and gets replaced.
+  Timer? watchdog;
 }
 
 /// Isolate pool. One instance per process, created by the app.
@@ -77,12 +82,27 @@ class RomajiWorkerPool {
   RomajiWorkerPool({
     required this.workerCount,
     this.maxQueue = 64,
-    this.requestTimeout = const Duration(seconds: 15),
-  });
+    this.requestTimeout = const Duration(seconds: 60),
+    this.minFreeMemoryBytes = 96 * 1024 * 1024,
+    this.workerMemoryBytes = 300 * 1024 * 1024,
+    MemoryReader? memoryReader,
+  }) : _memoryReader = memoryReader ?? readMemorySnapshot;
 
   final int workerCount;
   final int maxQueue;
+
+  /// Budget for one conversion, counted from the moment it reaches a worker.
+  /// Queue waiting has its own budget and does not eat into this one.
   final Duration requestTimeout;
+
+  /// Free memory the host must keep after a worker is loaded. Below this the
+  /// pool stays idle rather than pushing the machine into swap.
+  final int minFreeMemoryBytes;
+
+  /// Expected resident cost of one worker, used for the same decision.
+  final int workerMemoryBytes;
+
+  final MemoryReader _memoryReader;
 
   final List<_Slot> _slots = [];
   final List<_Job> _pending = [];
@@ -91,6 +111,9 @@ class RomajiWorkerPool {
   bool _shuttingDown = false;
   int _respawnAttempts = 0;
   String? _dictionaryHash;
+  MemorySnapshot? _memory;
+  bool _memoryBlocked = false;
+  Timer? _memoryRetry;
 
   /// How many consecutive respawns may fail before the pool stops trying. A
   /// worker that comes up resets the counter.
@@ -110,21 +133,44 @@ class RomajiWorkerPool {
 
   int get pendingJobs => _pending.length;
 
+  /// True while the pool refuses to spawn a worker because the host is low on
+  /// memory. The service stays up and answers 503 instead of thrashing.
+  bool get memoryBlocked => _memoryBlocked;
+
+  /// Last memory reading, null before the pool looked.
+  MemorySnapshot? get memory => _memory;
+
+  /// `ready`, `starting` or `blocked`; shown by `/api/v1/health`.
+  String get engineState {
+    if (isReady) {
+      return 'ready';
+    }
+    return _memoryBlocked ? 'blocked' : 'starting';
+  }
+
   /// Loads the dictionary in every worker and warms it up. Completes when each
   /// slot either became ready or failed; readiness needs at least one slot.
   Future<void> start() async {
     _shuttingDown = false;
     _respawnAttempts = 0;
     _dictionaryHash ??= computeDictionaryHash();
-    await Future.wait([
-      for (var i = 0; i < workerCount; i++) _startOne(),
-    ]);
-    if (!isReady) {
+    // One worker at a time: spawning them together doubles the peak while both
+    // dictionaries are being built.
+    for (var i = 0; i < workerCount; i++) {
+      await _startOne();
+    }
+    if (!isReady && !_memoryBlocked) {
       throw StateError('no romaji worker became ready');
     }
   }
 
   Future<void> _startOne() async {
+    if (!_hasMemoryForWorker()) {
+      _memoryBlocked = true;
+      _scheduleMemoryRetry();
+      return;
+    }
+    _memoryBlocked = false;
     final slot = await _spawn();
     if (slot == null) {
       _log('worker failed to start');
@@ -143,6 +189,59 @@ class RomajiWorkerPool {
       _log('worker not ready: $error');
       _dropSlot(slot, kill: true);
     }
+  }
+
+  /// Compares the last reading against what one worker costs. An unknown
+  /// reading (zero) never blocks: a missing `/proc` must not disable the API.
+  bool _hasMemoryForWorker() {
+    final MemorySnapshot snapshot;
+    try {
+      snapshot = _memoryReader();
+    } on Object {
+      _memory = null;
+      return true;
+    }
+    _memory = snapshot;
+    if (snapshot.availableBytes <= 0) {
+      return true;
+    }
+    final needed = workerMemoryBytes + minFreeMemoryBytes;
+    if (snapshot.availableBytes >= needed) {
+      return true;
+    }
+    final limit = snapshot.limitBytes > 0
+        ? ' (container limit ${snapshot.limitMb} MB)'
+        : '';
+    _log(
+      'not enough free memory$limit: ${snapshot.availableMb} MB available, '
+      '${needed ~/ (1024 * 1024)} MB needed for one worker; engine idle',
+    );
+    if (snapshot.limitBytes > 0 && snapshot.limitBytes < needed) {
+      _log(
+        'the container limit cannot hold one worker; raise it to at least '
+        '${(needed + 64 * 1024 * 1024) ~/ (1024 * 1024)} MB or set '
+        'MIN_FREE_MEMORY_MB=0 to disable this guard',
+      );
+    }
+    return false;
+  }
+
+  /// Retries the memory check on a fixed interval. The retry does no work until
+  /// the host has room, so a tight machine is not woken every few seconds.
+  void _scheduleMemoryRetry() {
+    if (_shuttingDown || _memoryRetry != null) {
+      return;
+    }
+    _memoryRetry = Timer(const Duration(seconds: 30), () {
+      _memoryRetry = null;
+      if (_shuttingDown) {
+        return;
+      }
+      if (_slots.any((slot) => !slot.dead)) {
+        return;
+      }
+      unawaited(_startOne());
+    });
   }
 
   /// Starts a replacement after a short backoff, so a worker that dies during
@@ -279,6 +378,8 @@ class RomajiWorkerPool {
       return;
     }
     slot.dead = true;
+    slot.watchdog?.cancel();
+    slot.watchdog = null;
     _slots.remove(slot);
     slot.replies.close();
     slot.exitPort.close();
@@ -306,7 +407,11 @@ class RomajiWorkerPool {
   void _finishJob(_Slot slot, Map<Object?, Object?> message) {
     final id = message['id'];
     final job = id is int ? _jobs.remove(id) : null;
-    slot.jobId = null;
+    slot.watchdog?.cancel();
+    slot.watchdog = null;
+    if (id is int && slot.jobId == id) {
+      slot.jobId = null;
+    }
     if (job == null) {
       _dispatch();
       return;
@@ -374,6 +479,8 @@ class RomajiWorkerPool {
         continue;
       }
       slot.jobId = job.id;
+      job.timer?.cancel();
+      job.timer = Timer(requestTimeout, () => _failTimeout(job));
       slot.inbox.send({
         'type': 'convert',
         'id': job.id,
@@ -433,35 +540,51 @@ class RomajiWorkerPool {
       completer: Completer<RomajiPoolResult>(),
     );
     _jobs[id] = job;
-    job.timer = Timer(requestTimeout, () {
-      if (job.completer.isCompleted) {
-        return;
-      }
-      final pendingIndex = _pending.indexOf(job);
-      if (pendingIndex >= 0) {
-        _pending.removeAt(pendingIndex);
-      }
-      final slot = _slotFor(id);
-      if (slot != null) {
-        _log('conversion exceeded ${requestTimeout.inSeconds}s; replacing worker');
-        slot.jobId = null;
-        _dropSlot(slot, kill: true);
-      }
-      _jobs.remove(id);
-      if (!job.completer.isCompleted) {
-        job.completer.completeError(
-          const ApiError(
-            status: 504,
-            code: 'engine_timeout',
-            message: 'conversion exceeded the time limit',
-            retryable: true,
-          ),
-        );
-      }
-    });
+    job.timer = Timer(requestTimeout, () => _failTimeout(job));
     _pending.add(job);
     _dispatch();
     return job.completer.future;
+  }
+
+  /// Fails one job with a retryable 504.
+  ///
+  /// A job still queued is simply dropped. A job that reached a worker keeps
+  /// the worker: killing it would reload the dictionary (minutes of CPU on a
+  /// small machine) for what may just be a slow song. Only a worker that stays
+  /// silent for a second full budget is replaced.
+  void _failTimeout(_Job job) {
+    if (job.completer.isCompleted) {
+      return;
+    }
+    final pendingIndex = _pending.indexOf(job);
+    if (pendingIndex >= 0) {
+      _pending.removeAt(pendingIndex);
+    }
+    final slot = _slotFor(job.id);
+    _jobs.remove(job.id);
+    if (slot != null) {
+      _log('conversion exceeded ${requestTimeout.inSeconds}s; worker kept');
+      slot.watchdog?.cancel();
+      slot.watchdog = Timer(requestTimeout, () {
+        if (slot.dead || slot.jobId != job.id) {
+          return;
+        }
+        _log('worker silent for two budgets; replacing it');
+        slot.jobId = null;
+        _dropSlot(slot, kill: true);
+      });
+    }
+    if (!job.completer.isCompleted) {
+      job.completer.completeError(
+        const ApiError(
+          status: 504,
+          code: 'engine_timeout',
+          message: 'conversion exceeded the time limit',
+          retryable: true,
+        ),
+      );
+    }
+    _dispatch();
   }
 
   _Slot? _slotFor(int jobId) {
@@ -484,6 +607,8 @@ class RomajiWorkerPool {
 
   Future<void> dispose() async {
     _shuttingDown = true;
+    _memoryRetry?.cancel();
+    _memoryRetry = null;
     for (final job in _pending) {
       job.timer?.cancel();
       if (!job.completer.isCompleted) {

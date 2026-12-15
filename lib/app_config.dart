@@ -19,6 +19,9 @@ class AppConfig {
     required this.apiKey,
     required this.dataDir,
     required this.workers,
+    this.requestTimeoutMs = 60000,
+    this.maxQueue = 32,
+    this.minFreeMemoryMb = 96,
     required this.rateLimitPerMinute,
     required this.requestLogPath,
     this.requestLogEnabled = true,
@@ -73,6 +76,19 @@ class AppConfig {
       apiKey: read('API_KEY', 'api', 'api_key', defaultApiKey),
       dataDir: dataDir,
       workers: workers < 1 ? 1 : workers,
+      requestTimeoutMs: readInt(
+        'REQUEST_TIMEOUT_MS',
+        'engine',
+        'request_timeout_ms',
+        60000,
+      ),
+      maxQueue: readInt('MAX_QUEUE', 'engine', 'max_queue', 32),
+      minFreeMemoryMb: readInt(
+        'MIN_FREE_MEMORY_MB',
+        'engine',
+        'min_free_memory_mb',
+        96,
+      ),
       rateLimitPerMinute: readInt(
         'RATE_LIMIT_PER_MINUTE',
         'api',
@@ -114,6 +130,16 @@ class AppConfig {
 
   /// Conversion isolates. Each one loads its own dictionary.
   final int workers;
+
+  /// Budget for one conversion, counted from the moment a worker picks it up.
+  final int requestTimeoutMs;
+
+  /// Conversions that may wait for a worker before the queue answers 429.
+  final int maxQueue;
+
+  /// Free memory the host must keep after a worker loads. Below this the
+  /// engine stays idle instead of pushing the machine into swap.
+  final int minFreeMemoryMb;
 
   final int rateLimitPerMinute;
 

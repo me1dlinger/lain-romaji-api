@@ -63,7 +63,9 @@ class LainRomajiApi {
         pool ??
         RomajiWorkerPool(
           workerCount: config.workers,
-          maxQueue: 64,
+          maxQueue: config.maxQueue,
+          requestTimeout: Duration(milliseconds: config.requestTimeoutMs),
+          minFreeMemoryBytes: config.minFreeMemoryMb * 1024 * 1024,
         );
     final logEnabled = requestLogEnabled ?? config.requestLogEnabled;
     return LainRomajiApi._(
@@ -121,7 +123,14 @@ class LainRomajiApi {
     _engineStarted = true;
     try {
       await pool.start();
-      stderrLog('engine ready (${pool.workerTotal} workers)');
+      if (pool.isReady) {
+        stderrLog(
+          'engine ready (${pool.workerTotal} workers, '
+          'rss ${pool.memory?.rssMb ?? 0} MB)',
+        );
+      } else {
+        stderrLog('engine idle: ${pool.engineState}');
+      }
     } catch (error) {
       stderrLog('engine failed to start: ${error.runtimeType}');
     }
