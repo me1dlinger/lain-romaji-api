@@ -1,0 +1,28 @@
+# Copy to config.conf and adjust. CONFIG_FILE selects the path; the default is
+# ./config.conf. Precedence: environment variables > this file > built-in
+# defaults.
+
+[server]
+port = 8386
+data_dir = ./data
+
+[api]
+# Shared by the API and the console. Change this in production.
+api_key = admin@romaji
+rate_limit = 120
+# Reject a supplied cacheKey that does not match the lyrics it is sent with.
+verify_cache_key = true
+
+[engine]
+# Conversion isolates. Each one loads its own dictionary (about 120 MB).
+workers = 2
+
+[log]
+enabled = true
+path = ./data/requests.sqlite3
+retention_days = 30
+
+[cache]
+# Least-recently-used cap for cached conversions.
+max_songs = 50000
+max_bytes = 4294967296

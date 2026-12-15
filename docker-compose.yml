@@ -1,0 +1,17 @@
+services:
+  lain-romaji-api:
+    image: meidlinger1024/lain-romaji-api:latest
+    container_name: lain-romaji-api
+    ports:
+      - "8386:8386"
+    environment:
+      PORT: 8386
+      API_KEY: ${API_KEY:-admin@romaji}
+      WORKERS: 2
+      RATE_LIMIT_PER_MINUTE: 120
+    volumes:
+      - ./lain-romaji-data:/app/data
+      # To use a config file, uncomment the next line and copy
+      # config.conf.example to config.conf.
+      # - ./config.conf:/app/config.conf:ro
+    restart: unless-stopped
