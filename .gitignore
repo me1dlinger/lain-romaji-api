@@ -1,0 +1,17 @@
+# Dart / server
+.dart_tool/
+.packages
+build/
+config.conf
+
+# Runtime data: the romaji cache and the request log live here.
+data/
+
+# Editor / OS
+.idea/
+.vscode/
+.DS_Store
+*.iml
+
+# Local test artefacts
+*.log

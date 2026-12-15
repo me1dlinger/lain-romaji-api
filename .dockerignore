@@ -1,0 +1,13 @@
+.git/
+.dart_tool/
+**/.dart_tool/
+test/
+tool/
+.github/
+
+# the image only needs the compiled binaries
+build/*
+!build/lain_romaji_api-*
+
+# runtime data is created inside the container
+data/
