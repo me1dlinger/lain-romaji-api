@@ -100,6 +100,9 @@ void main() {
     final cookie = await sessionCookie();
     for (final entry in pageRoutes.entries) {
       for (final path in [entry.key, '${entry.key}?raw=1']) {
+        if (path == '/docs?raw=1') {
+          continue;
+        }
         final response = await get(path, cookie: cookie);
         expect(response.statusCode, 200, reason: path);
         expect(response.headers['content-type'], contains('text/html'));
@@ -109,6 +112,89 @@ void main() {
         expect(html, isNot(contains('id="api-key"')), reason: path);
       }
     }
+  });
+
+  test('/docs?raw=1 serves the Markdown source when signed in', () async {
+    final cookie = await sessionCookie();
+    final response = await get('/docs?raw=1', cookie: cookie);
+    expect(response.statusCode, 200);
+    expect(response.headers['content-type'], contains('text/markdown'));
+    final markdown = await response.readAsString();
+    expect(markdown, contains('# lain-romaji-api 接口文档'));
+    expect(markdown, contains('/api/v1/romaji/convert'));
+  });
+
+  test('/docs renders the segmented toggle and embeds the source', () async {
+    final cookie = await sessionCookie();
+    final html = await (await get('/docs', cookie: cookie)).readAsString();
+    expect(html, contains('id="docs-mode"'));
+    expect(html, contains('data-mode="render"'));
+    expect(html, contains('data-mode="source"'));
+    expect(html, contains('id="copy-markdown"'));
+    expect(html, contains('/docs?raw=1'));
+    expect(html, contains('id="docs-rendered"'));
+    expect(html, contains('id="docs-source-view"'));
+    expect(html, contains('lain-romaji-api 接口文档'));
+    expect(html, isNot(contains('Lain TTML')));
+  });
+
+  test(
+    'the console uses custom switches instead of native checkboxes',
+    () async {
+      final cookie = await sessionCookie();
+      final html = await (await get('/', cookie: cookie)).readAsString();
+      expect(html, contains('<label class="switch">'));
+      expect(html, contains('switch-track'));
+      expect(html, contains('switch-thumb'));
+      expect(html, contains('id="convert-label"'));
+      expect(html, contains('id="convert-notice"'));
+      expect(html, isNot(contains('accent-color')));
+
+      final checkboxes = RegExp(
+        r'<input type="checkbox"[^>]*>',
+      ).allMatches(html);
+      expect(checkboxes, hasLength(2));
+      for (final match in checkboxes) {
+        final before = html.substring(0, match.start);
+        final open = before.lastIndexOf('<label class="switch"');
+        final close = before.lastIndexOf('</label>');
+        expect(
+          open,
+          greaterThan(close),
+          reason: 'checkbox outside a switch label',
+        );
+      }
+    },
+  );
+
+  test(
+    'the console script applies the caps and aborts slow requests',
+    () async {
+      final response = await get('/assets/home.js');
+      expect(response.statusCode, 200);
+      final script = await response.readAsString();
+      expect(script, contains('MAX_LINES = 300'));
+      expect(script, contains('MAX_TOTAL_CHARS = 20000'));
+      expect(script, contains('MAX_LINE_CHARS = 1000'));
+      expect(script, contains('AbortController'));
+      expect(script, contains('60000'));
+      expect(script, contains('转换中'));
+    },
+  );
+
+  test('/api/v1/health exposes workers, queue depth and RSS', () async {
+    final response = await get('/api/v1/health');
+    expect([200, 503], contains(response.statusCode));
+    final body =
+        jsonDecode(await response.readAsString()) as Map<String, Object?>;
+    expect(body['workers'], isA<int>());
+    expect(body['workersReady'], isA<int>());
+    expect(body['queueDepth'], isA<int>());
+    expect(body['rssBytes'], isA<int>());
+    expect(body['workers'], greaterThanOrEqualTo(0));
+    expect(body['workersReady'], greaterThanOrEqualTo(0));
+    expect(body['queueDepth'], greaterThanOrEqualTo(0));
+    expect(body['rssBytes'], greaterThan(0));
   });
 
   test('a remember cookie renews the session cookie on a page load', () async {

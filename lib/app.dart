@@ -141,6 +141,7 @@ class LainRomajiApi {
       ..get('/assets/app.css', (Request request) => _asset(appCss, 'text/css'))
       ..get('/assets/app.js', (Request request) => _asset(appJs, 'application/javascript'))
       ..get('/assets/home.js', (Request request) => _asset(homeJs, 'application/javascript'))
+      ..get('/assets/docs.js', (Request request) => _asset(docsJs, 'application/javascript'))
       ..get('/assets/logs.js', (Request request) => _asset(logsJs, 'application/javascript'))
       ..get('/assets/favicon.svg', _favicon)
       ..get('/favicon.svg', _favicon)
@@ -191,7 +192,35 @@ class LainRomajiApi {
 
   Response _logsPage(Request request) => _page(request, renderLogsPage);
 
-  Response _docsPage(Request request) => _page(request, renderDocsPage);
+  Response _docsPage(Request request) {
+    if (!auth.isAuthenticated(request)) {
+      return _html(renderLoginPage(returnTo: _returnTarget(request)));
+    }
+    final file = File('docs/API.md');
+    if (!file.existsSync()) {
+      return Response.notFound(
+        'API 文档位于仓库的 docs/API.md',
+        headers: const {'Content-Type': 'text/plain; charset=utf-8'},
+      );
+    }
+    final markdown = file.readAsStringSync();
+    if (param(request, 'raw') == '1') {
+      return _pageResponse(
+        request,
+        () => Response.ok(
+          markdown,
+          headers: const {
+            'Content-Type': 'text/markdown; charset=utf-8',
+            'Cache-Control': 'no-cache',
+          },
+        ),
+      );
+    }
+    return _page(
+      request,
+      () => renderDocsPage(markdown: markdown, version: serviceVersion),
+    );
+  }
 
   /// The login target: the requested path with its query, so a signed-out
   /// visitor lands back where they started.
@@ -203,12 +232,15 @@ class LainRomajiApi {
     return uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path;
   }
 
-  Response _page(Request request, String Function() render) {
+  Response _page(Request request, String Function() render) =>
+      _pageResponse(request, () => _html(render()));
+
+  Response _pageResponse(Request request, Response Function() render) {
     if (!auth.isAuthenticated(request)) {
       return _html(renderLoginPage(returnTo: _returnTarget(request)));
     }
     final renewal = auth.renewalCookies(request);
-    final response = _html(render());
+    final response = render();
     return renewal.isEmpty ? response : _withCookies(response, renewal);
   }
 

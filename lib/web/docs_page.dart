@@ -1,11 +1,15 @@
+import 'dart:convert';
+
 import '../shared/service_info.dart';
 import 'theme.dart';
 
-/// The API reference served at `/docs`.
+/// The documentation page served at `/docs`.
 ///
-/// A static server-rendered page: the contract is small and does not change
-/// often, so there is no Markdown pipeline and no client-side renderer.
-String renderDocsPage() {
+/// The Markdown source lives in `docs/API.md` and is embedded into the page, so
+/// switching between a rendered article and the raw Markdown is instant and
+/// works offline. `/docs?raw=1` still serves `text/markdown` for clients that
+/// want the source.
+String renderDocsPage({required String markdown, required String version}) {
   return '''
 <!DOCTYPE html>
 <html lang="zh-CN">
@@ -20,86 +24,347 @@ String renderDocsPage() {
 </head>
 <body>
 ${renderHeader(active: 'docs', trailing: '''
-  <span class="status-pill"><span class="dot"></span>v$serviceVersion</span>
+  <span class="status-pill"><span class="dot"></span>v${_escape(version)}</span>
 ''')}
 <main class="container container-wide">
   <section class="docs-hero">
     <h1>接口文档</h1>
   </section>
 
-  <article class="markdown-body">
-    <h2>鉴权</h2>
-    <p>每个 <code>/api/v1/*</code> 路由都需要密钥，可通过以下任一方式提供：</p>
-    <ul>
-      <li><code>X-API-Key: &lt;key&gt;</code></li>
-      <li><code>Authorization: Bearer &lt;key&gt;</code></li>
-      <li><code>?api_key=&lt;key&gt;</code></li>
-      <li>登录控制台后由会话 Cookie 携带</li>
-    </ul>
-    <p>缺少密钥或密钥错误返回 <code>403</code>。除 <code>/api/v1/health</code>、<code>/health</code> 与静态资源外，页面与接口都需要鉴权。</p>
+  <div class="docs-toolbar">
+    <div class="segmented" id="docs-mode" role="tablist" aria-label="文档视图">
+      <button type="button" class="active" data-mode="render">${uiIcon('eye')}预览</button>
+      <button type="button" data-mode="source">${uiIcon('code')}Markdown</button>
+    </div>
+    <div class="toolbar-right">
+      <button class="btn btn-secondary btn-sm" type="button" id="copy-markdown">
+        ${uiIcon('copy')}<span>复制 Markdown</span>
+      </button>
+      <a class="btn btn-ghost btn-sm" href="/docs?raw=1" target="_blank" rel="noopener">
+        ${uiIcon('external')}<span>原始文件</span>
+      </a>
+    </div>
+  </div>
 
-    <h2>端点</h2>
-    <table>
-      <thead><tr><th>方法</th><th>路径</th><th>说明</th></tr></thead>
-      <tbody>
-        <tr><td>GET</td><td><code>/api/v1/health</code></td><td>引擎、词典、缓存与队列状态；预热完成前返回 503</td></tr>
-        <tr><td>GET</td><td><code>/api/v1/romaji/{cacheKey}</code></td><td>只读缓存；未命中 404，<code>?wait=true</code> 等待进行中的转换</td></tr>
-        <tr><td>POST</td><td><code>/api/v1/romaji/convert</code></td><td>转换一首歌的歌词</td></tr>
-        <tr><td>POST</td><td><code>/api/v1/romaji/batch</code></td><td>同步转换最多 8 首</td></tr>
-        <tr><td>POST</td><td><code>/api/v1/romaji/prefetch</code></td><td>异步预取未缓存项，返回 202</td></tr>
-        <tr><td>GET</td><td><code>/api/v1/romaji/stats</code></td><td>聚合计数与耗时</td></tr>
-        <tr><td>DELETE</td><td><code>/api/v1/romaji/{cacheKey}</code></td><td>删除单条缓存</td></tr>
-      </tbody>
-    </table>
-
-    <h2>转换请求</h2>
-    <pre class="markdown-source">{
-  "cacheKey": "32 位 md5，可省略由服务端推导",
-  "songId": "local:/music/artist/album/01.flac",
-  "songInfo": "歌名 艺人 专辑",
-  "preferJapanese": false,
-  "lines": [
-    {"text": "作詞 : 椎名林檎"},
-    {"text": "君の名前を呼ぶよ", "tokens": ["君", "の", "名前", "を", "呼ぶよ"]}
-  ],
-  "options": {"includeWords": true, "store": true, "algorithmVersion": 1}
-}</pre>
-    <p>响应中的 <code>lines</code> 与请求逐行对齐，不可转换的行为 <code>null</code>；<code>words</code> 仅对带 <code>tokens</code> 且 <code>includeWords=true</code> 的行返回。<code>store=false</code> 只转换、不读写缓存。</p>
-    <pre class="markdown-source">{
-  "cacheKey": "…",
-  "engine": {"name": "kuroshiro+kuromoji", "algorithmVersion": 1, "dictionaryHash": "sha256:…"},
-  "lines": [null, {"text": "…", "words": ["…"]}],
-  "cache": {"hit": false, "stored": true},
-  "elapsedMs": 42,
-  "failures": 0
-}</pre>
-
-    <h2>限制</h2>
-    <ul>
-      <li>单次最多 500 行，每行最多 2000 字符，总文本不超过 512KB。</li>
-      <li>批量同步最多 8 首；更多请用 <code>prefetch</code> 或分批。</li>
-      <li>单次转换最长 15 秒，超时返回 <code>504</code>。</li>
-    </ul>
-
-    <h2>错误码</h2>
-    <table>
-      <thead><tr><th>code</th><th>HTTP</th><th>含义</th></tr></thead>
-      <tbody>
-        <tr><td><code>invalid_request</code></td><td>400</td><td>JSON 或字段类型错误</td></tr>
-        <tr><td><code>key_mismatch</code></td><td>400</td><td>cacheKey 与歌词内容不符</td></tr>
-        <tr><td><code>engine_version_mismatch</code></td><td>409</td><td>algorithmVersion 不匹配</td></tr>
-        <tr><td><code>too_many_items</code></td><td>413</td><td>行数、批量或文本超限</td></tr>
-        <tr><td><code>not_found</code></td><td>404</td><td>缓存未命中</td></tr>
-        <tr><td><code>queue_full</code></td><td>429</td><td>转换队列已满</td></tr>
-        <tr><td><code>engine_timeout</code></td><td>504</td><td>转换超时</td></tr>
-        <tr><td><code>engine_unavailable</code></td><td>503</td><td>引擎未就绪或 worker 崩溃</td></tr>
-        <tr><td><code>internal</code></td><td>500</td><td>其他错误</td></tr>
-      </tbody>
-    </table>
-  </article>
+  <div class="docs-layout" id="docs-layout">
+    <aside class="docs-toc" aria-label="目录">
+      <p class="docs-toc-title">目录</p>
+      <nav class="docs-toc-list" id="docs-toc"></nav>
+    </aside>
+    <div class="docs-content">
+      <article class="markdown-body" id="docs-rendered"></article>
+      <pre class="markdown-source" id="docs-source-view" hidden></pre>
+    </div>
+  </div>
 </main>
 ${renderFooter()}
+<div class="toast-stack" id="toast-stack"></div>
+<script type="application/json" id="docs-source">${_jsonForScript(markdown)}</script>
+<script>window.LAIN_DOCS = ${_jsonForScript({'version': version})};</script>
+<script src="/assets/app.js"></script>
+<script src="/assets/docs.js"></script>
 </body>
 </html>
 ''';
 }
+
+String _escape(String value) => value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+
+String _jsonForScript(Object? value) =>
+    jsonEncode(value).replaceAll('<', r'\u003c').replaceAll('>', r'\u003e');
+
+/// Page script, served as `/assets/docs.js`.
+///
+/// A small Markdown renderer: headings, tables, fenced code, lists, quotes,
+/// links and inline marks are all the API document needs, and it avoids a
+/// runtime dependency on a Markdown library.
+String get docsJs => r'''
+(function () {
+  'use strict';
+  const L = window.Lain;
+  const { $, $$, escapeHtml, toast, copyText } = L;
+  const source = JSON.parse($('#docs-source').textContent || '""').replace(/\r\n?/g, '\n');
+  const rendered = $('#docs-rendered');
+  const rawView = $('#docs-source-view');
+  const toc = $('#docs-toc');
+  const layout = $('#docs-layout');
+  let mode = 'render';
+
+  function escapeAttr(value) {
+    return escapeHtml(value).replace(/`/g, '&#96;');
+  }
+
+  function slugify(text) {
+    return String(text)
+      .toLowerCase()
+      .replace(/<[^>]*>/g, '')
+      .replace(/[^\p{L}\p{N}\s-]/gu, '')
+      .trim()
+      .replace(/\s/g, '-');
+  }
+
+  function inline(text) {
+    const codes = [];
+    let value = String(text).replace(/`([^`]+)`/g, (_, code) => {
+      codes.push(code);
+      return '\u0000CODE' + (codes.length - 1) + '\u0000';
+    });
+    value = escapeHtml(value);
+    value = value.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (match, label, url) => {
+      const external = /^https?:\/\//i.test(url);
+      return '<a href="' + escapeAttr(url) + '"' +
+        (external ? ' target="_blank" rel="noopener"' : '') + '>' + label + '</a>';
+    });
+    value = value.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    value = value.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>');
+    value = value.replace(/\u0000CODE(\d+)\u0000/g, (_, index) =>
+      '<code>' + escapeHtml(codes[Number(index)]) + '</code>');
+    return value;
+  }
+
+  function codeBlock(language, body) {
+    const lang = language || 'text';
+    return '<div class="code-block"><div class="code-head"><span class="code-lang">' +
+      escapeHtml(lang) + '</span><button class="code-copy" type="button" data-code-copy>复制</button></div>' +
+      '<pre><code>' + escapeHtml(body) + '</code></pre></div>';
+  }
+
+  function splitRow(line) {
+    let value = line.trim();
+    if (value.startsWith('|')) value = value.slice(1);
+    if (value.endsWith('|')) value = value.slice(0, -1);
+    return value.split('|').map((cell) => cell.trim());
+  }
+
+  function isTableSeparator(line) {
+    return /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(line);
+  }
+
+  function renderTable(lines, start) {
+    const header = splitRow(lines[start]);
+    const separator = splitRow(lines[start + 1]);
+    const aligns = separator.map((cell) => {
+      const left = cell.startsWith(':');
+      const right = cell.endsWith(':');
+      return left && right ? 'center' : right ? 'right' : left ? 'left' : '';
+    });
+    let index = start + 2;
+    const rows = [];
+    while (index < lines.length && lines[index].trim() && lines[index].includes('|')) {
+      rows.push(splitRow(lines[index]));
+      index++;
+    }
+    const cell = (tag, value, columnIndex) => {
+      const align = aligns[columnIndex];
+      return '<' + tag + (align ? ' style="text-align:' + align + '"' : '') + '>' + inline(value) + '</' + tag + '>';
+    };
+    let html = '<table><thead><tr>';
+    header.forEach((value, columnIndex) => { html += cell('th', value, columnIndex); });
+    html += '</tr></thead><tbody>';
+    rows.forEach((row) => {
+      html += '<tr>';
+      header.forEach((_, columnIndex) => { html += cell('td', row[columnIndex] || '', columnIndex); });
+      html += '</tr>';
+    });
+    html += '</tbody></table>';
+    return { html, next: index };
+  }
+
+  function isBlockStart(lines, index) {
+    const line = lines[index];
+    if (!line.trim()) return true;
+    if (/^\s*```/.test(line)) return true;
+    if (/^\s{0,3}#{1,6}\s+/.test(line)) return true;
+    if (/^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/.test(line)) return true;
+    if (/^\s*>/.test(line)) return true;
+    if (/^\s*(?:[-*+]|\d+\.)\s+/.test(line)) return true;
+    if (line.includes('|') && index + 1 < lines.length && isTableSeparator(lines[index + 1])) return true;
+    return false;
+  }
+
+  function renderMarkdown(text) {
+    const lines = text.split('\n');
+    const headings = [];
+    let html = '';
+    let index = 0;
+    while (index < lines.length) {
+      const line = lines[index];
+      if (!line.trim()) { index++; continue; }
+
+      const fence = line.match(/^\s*```\s*([^\s`]*)\s*$/);
+      if (fence) {
+        const language = fence[1] || '';
+        const body = [];
+        index++;
+        while (index < lines.length && !/^\s*```\s*$/.test(lines[index])) {
+          body.push(lines[index]);
+          index++;
+        }
+        index++;
+        html += codeBlock(language, body.join('\n'));
+        continue;
+      }
+
+      const heading = line.match(/^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/);
+      if (heading) {
+        const level = heading[1].length;
+        const title = heading[2].trim();
+        const id = slugify(title);
+        headings.push({ level, id, title });
+        html += '<h' + level + ' id="' + escapeAttr(id) + '"><span class="heading-text">' + inline(title) +
+          '</span><a class="heading-anchor" href="#' + escapeAttr(id) + '" aria-hidden="true">#</a></h' + level + '>';
+        index++;
+        continue;
+      }
+
+      if (/^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/.test(line)) {
+        html += '<hr>';
+        index++;
+        continue;
+      }
+
+      if (line.includes('|') && index + 1 < lines.length && isTableSeparator(lines[index + 1])) {
+        const table = renderTable(lines, index);
+        html += table.html;
+        index = table.next;
+        continue;
+      }
+
+      if (/^\s*>/.test(line)) {
+        const quote = [];
+        while (index < lines.length && /^\s*>/.test(lines[index])) {
+          quote.push(lines[index].replace(/^\s*>\s?/, ''));
+          index++;
+        }
+        html += '<blockquote><p>' + inline(quote.join(' ')) + '</p></blockquote>';
+        continue;
+      }
+
+      if (/^\s*(?:[-*+]|\d+\.)\s+/.test(line)) {
+        const ordered = /^\s*\d+\./.test(line);
+        const items = [];
+        while (index < lines.length) {
+          const item = lines[index].match(/^\s*(?:[-*+]|\d+\.)\s+(.*)$/);
+          if (!item) break;
+          let body = item[1].trim();
+          index++;
+          while (index < lines.length && lines[index].trim() && !isBlockStart(lines, index)) {
+            body += ' ' + lines[index].trim();
+            index++;
+          }
+          items.push(body);
+        }
+        html += '<' + (ordered ? 'ol' : 'ul') + '>' +
+          items.map((item) => '<li>' + inline(item) + '</li>').join('') +
+          '</' + (ordered ? 'ol' : 'ul') + '>';
+        continue;
+      }
+
+      const paragraph = [];
+      while (index < lines.length && !isBlockStart(lines, index)) {
+        paragraph.push(lines[index].trim());
+        index++;
+      }
+      if (paragraph.length) {
+        html += '<p>' + inline(paragraph.join(' ')) + '</p>';
+      } else {
+        index++;
+      }
+    }
+    return { html, headings };
+  }
+
+  function buildToc(headings) {
+    const useful = headings.filter((heading) => heading.level === 2 || heading.level === 3);
+    toc.innerHTML = useful.map((heading) =>
+      '<a class="depth-' + heading.level + '" href="#' + escapeAttr(heading.id) + '" data-target="' +
+      escapeAttr(heading.id) + '">' + escapeHtml(heading.title) + '</a>').join('');
+  }
+
+  function applyMode(next) {
+    mode = next;
+    $$('#docs-mode button').forEach((button) => button.classList.toggle('active', button.dataset.mode === next));
+    if (next === 'source') {
+      rawView.textContent = source;
+      rawView.hidden = false;
+      rendered.hidden = true;
+      layout.classList.add('source-mode');
+      toc.parentElement.hidden = true;
+    } else {
+      rawView.hidden = true;
+      rendered.hidden = false;
+      layout.classList.remove('source-mode');
+      toc.parentElement.hidden = false;
+    }
+  }
+
+  try {
+    const result = renderMarkdown(source);
+    rendered.innerHTML = result.html;
+    buildToc(result.headings);
+  } catch (error) {
+    rendered.innerHTML = '<p style="color:var(--danger)">Markdown 渲染失败：' + escapeHtml(error.message) + '</p>';
+  }
+
+  $('#docs-mode').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-mode]');
+    if (button) applyMode(button.dataset.mode);
+  });
+  $('#copy-markdown').addEventListener('click', async () => {
+    const ok = await copyText(source);
+    toast(ok ? '已复制 Markdown 原文' : '复制失败', ok ? 'success' : 'error');
+  });
+  rendered.addEventListener('click', async (event) => {
+    const button = event.target.closest('[data-code-copy]');
+    if (!button) return;
+    const code = button.closest('.code-block').querySelector('code');
+    if (!code) return;
+    const ok = await copyText(code.textContent);
+    toast(ok ? '已复制代码' : '复制失败', ok ? 'success' : 'error');
+  });
+
+  // Keep the table of contents in sync with the article.
+  const headingNodes = $$('#docs-rendered h2, #docs-rendered h3');
+  const links = $$('#docs-toc a');
+  function updateActiveToc() {
+    if (mode !== 'render' || !headingNodes.length) return;
+    let active = null;
+    const threshold = 150;
+    for (const heading of headingNodes) {
+      if (heading.getBoundingClientRect().top <= threshold) active = heading.id;
+      else break;
+    }
+    links.forEach((link) => link.classList.toggle('active', link.dataset.target === active));
+  }
+  let ticking = false;
+  window.addEventListener('scroll', () => {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(() => { ticking = false; updateActiveToc(); });
+  }, { passive: true });
+  updateActiveToc();
+
+  // Turn literal Markdown link targets into real smooth anchors.
+  rendered.addEventListener('click', (event) => {
+    const anchor = event.target.closest('a[href^="#"]');
+    if (!anchor) return;
+    const id = anchor.getAttribute('href').slice(1);
+    const target = document.getElementById(id);
+    if (!target) return;
+    event.preventDefault();
+    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    history.replaceState(null, '', '#' + id);
+  });
+
+  // Deep links open in the rendered view at the right heading.
+  if (location.hash) {
+    const target = document.getElementById(location.hash.slice(1));
+    if (target) setTimeout(() => target.scrollIntoView({ block: 'start' }), 120);
+  }
+})();
+''';
