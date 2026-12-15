@@ -123,13 +123,18 @@ class LainRomajiApi {
     _engineStarted = true;
     try {
       await pool.start();
+      final memory = pool.memory;
+      final budget = memory == null
+          ? ''
+          : ', available ${memory.availableMb} MB'
+                '${memory.limitBytes > 0 ? ', limit ${memory.limitMb} MB' : ''}';
       if (pool.isReady) {
         stderrLog(
           'engine ready (${pool.workerTotal} workers, '
-          'rss ${pool.memory?.rssMb ?? 0} MB)',
+          'rss ${memory?.rssMb ?? 0} MB$budget)',
         );
       } else {
-        stderrLog('engine idle: ${pool.engineState}');
+        stderrLog('engine idle: ${pool.engineState}$budget');
       }
     } catch (error) {
       stderrLog('engine failed to start: ${error.runtimeType}');
