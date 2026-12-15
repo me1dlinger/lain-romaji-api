@@ -117,6 +117,27 @@ void main() {
     });
   });
 
+  group('LRC lines', () {
+    test('keeps the timestamp out of the converted text', () {
+      expect(lrcPrefixOf('[00:01.00]作曲 : A'), '[00:01.00]');
+      expect(lrcPrefixOf('[00:01.00][00:05.00] 歌詞'), '[00:01.00][00:05.00] ');
+      expect(lrcPrefixOf('歌詞'), '');
+      expect(withoutLrcPrefix('[00:25.92]ベッドの中'), 'ベッドの中');
+    });
+
+    test('a timestamped credit line is metadata, not lyrics', () {
+      expect(isLyricContentLine('[00:01.00]作曲 : 3rd Productions'), isFalse);
+      expect(isLyricContentLine('[00:01.00]作词：A'), isFalse);
+      expect(isLyricContentLine('[00:01.00]'), isFalse);
+      expect(shouldRomanise('[00:01.00]作曲 : 3rd Productions', songIsJapanese: true), isFalse);
+    });
+
+    test('a timestamped lyric line still converts', () {
+      expect(isLyricContentLine('[00:25.92]ベッドの中一人で'), isTrue);
+      expect(shouldRomanise('[00:25.92]ベッドの中一人で', songIsJapanese: true), isTrue);
+    });
+  });
+
   group('shouldRomanise', () {
     test('kana lines always convert', () {
       expect(shouldRomanise('きみのなまえ', songIsJapanese: false), isTrue);

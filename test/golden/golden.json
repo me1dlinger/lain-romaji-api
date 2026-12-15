@@ -378,6 +378,27 @@
         }
       ],
       "failures": 0
+    },
+    {
+      "name": "lrc-timestamps",
+      "preferJapanese": true,
+      "includeWords": false,
+      "lines": [
+        {
+          "text": "[00:01.00]作曲 : 3rd Productions"
+        },
+        {
+          "text": "[00:25.92]ベッドの中一人で"
+        }
+      ],
+      "expected": [
+        null,
+        {
+          "text": "[00:25.92]beddo no naka ichi nin de",
+          "words": null
+        }
+      ],
+      "failures": 0
     }
   ]
 }

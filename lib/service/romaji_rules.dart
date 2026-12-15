@@ -45,6 +45,29 @@ final RegExp _annotatedReadingPattern = RegExp(
   r'([㐀-鿿々]+)[（(]([぀-ヿー]+)[）)]',
 );
 
+/// A leading LRC timestamp tag, e.g. `[00:01.00]` or `[1:02:03.456]`.
+final RegExp _lrcTagPattern = RegExp(r'\[\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?\]');
+
+/// The timestamp prefix of a karaoke line, including the spaces that follow
+/// it; empty when the line carries no timestamp.
+String lrcPrefixOf(String text) {
+  var index = 0;
+  while (true) {
+    final match = _lrcTagPattern.matchAsPrefix(text, index);
+    if (match == null) {
+      break;
+    }
+    index = match.end;
+  }
+  while (index < text.length && (text[index] == ' ' || text[index] == '\t')) {
+    index++;
+  }
+  return text.substring(0, index);
+}
+
+/// [text] without its timestamp prefix — what the converter must judge.
+String withoutLrcPrefix(String text) => text.substring(lrcPrefixOf(text).length);
+
 /// True when [text] contains hiragana or katakana.
 bool hasJapaneseKana(String text) => _kanaPattern.hasMatch(text);
 
@@ -58,7 +81,7 @@ bool containsJapaneseScript(String text) => _japaneseCharPattern.hasMatch(text);
 /// True when [text] is a lyric line: non-empty after trimming, and neither a
 /// credit line nor an instrumental/empty placeholder.
 bool isLyricContentLine(String text) {
-  final trimmed = text.trim();
+  final trimmed = withoutLrcPrefix(text).trim();
   if (trimmed.isEmpty) {
     return false;
   }

@@ -76,7 +76,10 @@ class RomajiEngine {
     required bool songIsJapanese,
     required bool includeWords,
   }) async {
-    final text = normalizeAnnotatedReading(sanitizeRomajiText(line.text));
+    final prefix = lrcPrefixOf(line.text);
+    final text = normalizeAnnotatedReading(
+      sanitizeRomajiText(line.text.substring(prefix.length)),
+    );
     if (text.isEmpty) {
       return null;
     }
@@ -111,7 +114,7 @@ class RomajiEngine {
         songIsJapanese: songIsJapanese,
       );
     }
-    return RomajiLineResult(text: romaji, words: words);
+    return RomajiLineResult(text: '$prefix$romaji', words: words);
   }
 
   /// Convert each token on its own, falling back to slicing the line romaji.
