@@ -187,30 +187,28 @@ class LainRomajiApi {
     },
   );
 
-  Response _homePage(Request request) => _gatedPage(
-    request,
-    request.requestedUri.path,
-    renderHomePage(),
-  );
+  Response _homePage(Request request) => _page(request, renderHomePage);
 
-  Response _logsPage(Request request) => _gatedPage(
-    request,
-    request.requestedUri.path,
-    renderLogsPage(),
-  );
+  Response _logsPage(Request request) => _page(request, renderLogsPage);
 
-  Response _docsPage(Request request) => _gatedPage(
-    request,
-    request.requestedUri.path,
-    renderDocsPage(),
-  );
+  Response _docsPage(Request request) => _page(request, renderDocsPage);
 
-  Response _gatedPage(Request request, String returnTo, String html) {
+  /// The login target: the requested path with its query, so a signed-out
+  /// visitor lands back where they started.
+  String _returnTarget(Request request) {
+    final uri = request.requestedUri;
+    if (uri.path.isEmpty) {
+      return '/';
+    }
+    return uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path;
+  }
+
+  Response _page(Request request, String Function() render) {
     if (!auth.isAuthenticated(request)) {
-      return _html(renderLoginPage(returnTo: returnTo));
+      return _html(renderLoginPage(returnTo: _returnTarget(request)));
     }
     final renewal = auth.renewalCookies(request);
-    final response = _html(html);
+    final response = _html(render());
     return renewal.isEmpty ? response : _withCookies(response, renewal);
   }
 

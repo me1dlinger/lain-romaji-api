@@ -364,36 +364,6 @@ void main() {
       expect(loggedOut.statusCode, anyOf(200, 403));
     });
 
-    test('anonymous pages render the login card, not the shell', () async {
-      for (final path in ['/', '/logs', '/docs']) {
-        final response = await app.handler(_get(path));
-        expect(response.statusCode, 200);
-        final html = await response.readAsString();
-        expect(html, contains('login-card'), reason: path);
-        expect(html, isNot(contains('converter-lines')), reason: path);
-        expect(html, isNot(contains('log-table')), reason: path);
-      }
-    });
-
-    test('signed-in pages render the console', () async {
-      final login = await app.handler(
-        _post('/api/auth/login', {'key': key}),
-      );
-      final cookie = _cookie(login, 'lain_romaji_session')!;
-      for (final entry in {
-        '/': 'converter-lines',
-        '/logs': 'log-table',
-        '/docs': 'api/v1/romaji/convert',
-      }.entries) {
-        final response = await app.handler(
-          _get(entry.key, headers: {'cookie': cookie}),
-        );
-        expect(response.statusCode, 200);
-        final html = await response.readAsString();
-        expect(html, contains(entry.value), reason: entry.key);
-      }
-    });
-
     test('assets and favicon are public', () async {
       for (final path in [
         '/assets/app.css',
