@@ -112,7 +112,7 @@ Environment variables override the config file, which overrides defaults. The co
 | `REQUEST_LOG_ENABLED` | `true` | Record request log rows |
 | `REQUEST_LOG_PATH` | `DATA_DIR/requests.sqlite3` | Request log database |
 | `REQUEST_LOG_RETENTION_DAYS` | `30` | Log retention in days |
-| `REQUEST_TIMEOUT_MS` | `60000` | Budget for one conversion, counted from hand-off to a worker |
+| `REQUEST_TIMEOUT_MS` | `20000` | Budget for one conversion, counted from hand-off to a worker |
 | `MAX_QUEUE` | `32` | Conversions waiting for a worker; a full queue answers 429 |
 | `MIN_FREE_MEMORY_MB` | `96` | Free memory required after a worker loads; below it the engine stays idle, `0` disables the check |
 | `CACHE_MAX_SONGS` | `50000` | Cached song cap |
@@ -123,8 +123,8 @@ Environment variables override the config file, which overrides defaults. The co
 Pushing a `v*` tag builds `linux/amd64` and `linux/arm64` images and pushes them to `meidlinger1024/lain-romaji-api`; the repository needs the `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` secrets. Images are tagged with the full version and `latest`.
 
 ```sh
-git tag v1.0.2
-git push origin v1.0.2
+git tag v1.0.3
+git push origin v1.0.3
 ```
 
 ## Development

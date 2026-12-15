@@ -19,7 +19,7 @@ class AppConfig {
     required this.apiKey,
     required this.dataDir,
     required this.workers,
-    this.requestTimeoutMs = 60000,
+    this.requestTimeoutMs = 20000,
     this.maxQueue = 32,
     this.minFreeMemoryMb = 96,
     required this.rateLimitPerMinute,
@@ -80,7 +80,7 @@ class AppConfig {
         'REQUEST_TIMEOUT_MS',
         'engine',
         'request_timeout_ms',
-        60000,
+        20000,
       ),
       maxQueue: readInt('MAX_QUEUE', 'engine', 'max_queue', 32),
       minFreeMemoryMb: readInt(

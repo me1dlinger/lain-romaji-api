@@ -191,7 +191,7 @@ curl http://localhost:8386/health
 ```json
 {
   "ok": true,
-  "version": "1.0.2",
+  "version": "1.0.3",
   "engine": {
     "name": "kuroshiro+kuromoji",
     "version": "kuroshiro@1.0.5/kuromoji@1.0.5 (Dart)",
@@ -235,7 +235,7 @@ curl http://localhost:8386/health
 | `workersReady` | int | 已完成词典加载、可以接任务的 worker 数 |
 | `queueDepth` | int | 排队中的转换数，与 `queue.pending` 相同 |
 | `rssBytes` | int | 服务进程常驻内存字节数 |
-| `engineState` | string | `ready` 就绪、`starting` 加载中、`blocked` 内存不足未加载 |
+| `engineState` | string | `ready` 就绪、`starting` 加载中、`blocked` 内存不足未加载、`recovering` 超时过多暂停 60 秒 |
 | `memory.rssBytes` | int | 服务进程常驻内存字节数 |
 | `memory.availableBytes` | int | 宿主还允许本进程申请的字节数，0 表示读不到 |
 | `memory.limitBytes` | int | 容器内存上限，0 表示未限制 |
@@ -255,7 +255,7 @@ curl http://localhost:8386/health
 curl http://localhost:8386/api/v1/health
 ```
 
-HTTP 200 表示就绪。HTTP 503 有两种原因，看 `engineState`：`starting` 是词典还在加载，`blocked` 是宿主内存不足、服务主动不加载引擎以免把机器拖进交换区。字段说明见上一节。
+HTTP 200 表示就绪。HTTP 503 有三种原因，看 `engineState`：`starting` 是词典还在加载，`blocked` 是宿主内存不足、服务主动不加载引擎以免把机器拖进交换区，`recovering` 是连续超时后暂停重建 worker。字段说明见上一节。
 
 ---
 
@@ -349,7 +349,7 @@ curl -H 'X-API-Key: admin@romaji' -H 'Content-Type: application/json' \
 | 429 `queue_full` | 转换队列已满，`retryable` 为 `true` |
 | 429 | 触发每 IP 限流，控制台信封，带 `Retry-After` |
 | 503 `engine_unavailable` | 引擎加载中、因内存不足未加载、重启或关闭 |
-| 504 `engine_timeout` | 单次转换超过 60 秒（`REQUEST_TIMEOUT_MS`），`retryable` 为 `true` |
+| 504 `engine_timeout` | 单次转换超过 20 秒（`REQUEST_TIMEOUT_MS`），`retryable` 为 `true` |
 | 500 `internal` | 未预期异常 |
 
 ---
@@ -783,7 +783,7 @@ curl -H 'X-API-Key: admin@romaji' \
 - **批量原子性**：批量中任意一项失败会让整个请求失败，不会返回部分结果。客户端应按项重试或拆成单首请求。
 - **缓存没有 TTL**：转换结果写入 SQLite 后一直有效，直到按 LRU 淘汰。默认最多 50000 首、4 GiB，超出后淘汰最久未使用的记录。
 - **缓存键**：客户端可以只使用响应返回的 `cacheKey`；若要自己生成，必须复现第 1 节的公式。算法版本变化时键的含义会变化，当前 `algorithmVersion` 为 `1`。
-- **超时**：服务端单次转换上限 60 秒（`REQUEST_TIMEOUT_MS`），`wait=true` 的等待上限 15 秒。控制台请求超时为 60 秒；收到可重试的 504 或 503 后应退避重试。超时不会立刻重建 worker，只有同一个 worker 连续两个预算都没有回应才会被替换。
+- **超时**：服务端单次转换上限 20 秒（`REQUEST_TIMEOUT_MS`），`wait=true` 的等待上限 15 秒。控制台请求超时为 60 秒；收到可重试的 504 或 503 后应退避重试。超时会直接替换该 worker：卡住的输入已经占满一个 CPU 核，不能继续留在进程里；五分钟内出现三次超时，引擎暂停 60 秒再重新加载，`/api/v1/health` 的 `engineState` 为 `recovering`。
 - **队列**：转换队列最多 64 个任务，满了返回 429 `queue_full`；应按 `Retry-After` 或指数退避重试。
 - **预取**：`prefetch` 的 202 只表示已接受，不保证已经完成；要拿结果仍需读取缓存。预取总是写缓存，忽略 `options.store=false`。
 - **单飞**：相同 `cacheKey` 的并发转换只会执行一次，其余请求等待同一结果；`GET ...?wait=true` 只加入已经存在的转换，不会主动触发转换。

@@ -140,23 +140,58 @@ class RomajiEngine {
 
   /// One Kuroshiro conversion; `null` when the output is empty or still
   /// contains Japanese script (never publish half-converted output).
+  ///
+  /// The tokenizer never returns when a sentence separator sits at the very
+  /// start or the very end of the string: it spins at 100 % CPU and grows the
+  /// heap until the host dies. Sentence separators that Kuroshiro drops from
+  /// its output anyway are therefore split off first, and each sentence is
+  /// converted on its own. A separator in the middle of a string is already
+  /// handled by the tokenizer, so a line without boundary separators keeps a
+  /// single call and an unchanged result.
   Future<String?> convertText(String text) async {
     if (text.isEmpty) {
       return null;
     }
+    final sentences = _splitOnSentenceSeparators(text);
+    if (sentences.isEmpty) {
+      return null;
+    }
+    final converted = <String>[];
+    for (final sentence in sentences) {
+      final piece = await _convertTextOnce(sentence);
+      if (piece == null) {
+        return null;
+      }
+      if (piece.isNotEmpty) {
+        converted.add(piece);
+      }
+    }
+    final romaji = normalizeRomajiSpacing(converted.join(' '));
+    if (romaji.isEmpty || containsJapaneseScript(romaji)) {
+      return null;
+    }
+    return romaji;
+  }
+
+  Future<String?> _convertTextOnce(String text) async {
     try {
       final raw = await _kuroshiro.convert(
         text,
         to: ConvertTo.romaji,
         mode: ConvertMode.spaced,
       );
-      final romaji = normalizeRomajiSpacing(raw);
-      if (romaji.isEmpty || containsJapaneseScript(romaji)) {
-        return null;
-      }
-      return romaji;
+      return normalizeRomajiSpacing(raw);
     } catch (_) {
       return null;
     }
   }
 }
+
+/// Splits [text] on the sentence separators Kuroshiro cannot see at a string
+/// boundary. Empty pieces are dropped, so `あ、` and `、あ` both become `あ`.
+List<String> _splitOnSentenceSeparators(String text) => [
+  for (final piece in text.split(_sentenceSeparator))
+    if (piece.trim().isNotEmpty) piece,
+];
+
+final RegExp _sentenceSeparator = RegExp('[\u3001\u3002]');

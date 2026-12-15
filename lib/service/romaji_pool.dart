@@ -82,7 +82,7 @@ class RomajiWorkerPool {
   RomajiWorkerPool({
     required this.workerCount,
     this.maxQueue = 64,
-    this.requestTimeout = const Duration(seconds: 60),
+    this.requestTimeout = const Duration(seconds: 20),
     this.minFreeMemoryBytes = 96 * 1024 * 1024,
     this.workerMemoryBytes = 300 * 1024 * 1024,
     MemoryReader? memoryReader,
@@ -115,6 +115,14 @@ class RomajiWorkerPool {
   bool _memoryBlocked = false;
   Timer? _memoryRetry;
 
+  /// Kill timestamps of the last five minutes, and until when a burst of them
+  /// keeps the pool from respawning. A worker that dies again and again reloads
+  /// the dictionary every time, which is what turns a single stuck conversion
+  /// into a machine-wide CPU spike.
+  final List<DateTime> _recentKills = [];
+  DateTime? _breakerUntil;
+  Timer? _breakerRetry;
+
   /// How many consecutive respawns may fail before the pool stops trying. A
   /// worker that comes up resets the counter.
   static const int _maxRespawnAttempts = 5;
@@ -145,8 +153,14 @@ class RomajiWorkerPool {
     if (isReady) {
       return 'ready';
     }
+    if (_breakerActive) {
+      return 'recovering';
+    }
     return _memoryBlocked ? 'blocked' : 'starting';
   }
+
+  bool get _breakerActive =>
+      _breakerUntil != null && DateTime.now().isBefore(_breakerUntil!);
 
   /// Loads the dictionary in every worker and warms it up. Completes when each
   /// slot either became ready or failed; readiness needs at least one slot.
@@ -244,11 +258,52 @@ class RomajiWorkerPool {
     });
   }
 
+  /// Counts one worker kill by timeout and opens the breaker when they pile up.
+  void _noteTimeoutKill() {
+    final now = DateTime.now();
+    _recentKills.removeWhere(
+      (at) => now.difference(at) > const Duration(minutes: 5),
+    );
+    _recentKills.add(now);
+    if (_recentKills.length >= 3) {
+      _breakerUntil = now.add(const Duration(seconds: 60));
+      _log(
+        'engine was killed ${_recentKills.length} times in five minutes; '
+        'pausing for 60 s instead of reloading the dictionary again',
+      );
+    }
+  }
+
+  /// Schedules one retry for when the breaker closes; nothing is spawned until
+  /// then, so a stuck input cannot keep the host busy.
+  void _waitForBreaker() {
+    if (_breakerRetry != null) {
+      return;
+    }
+    final until = _breakerUntil;
+    if (until == null) {
+      return;
+    }
+    final delay = until.difference(DateTime.now());
+    _breakerRetry = Timer(delay.isNegative ? Duration.zero : delay, () {
+      _breakerRetry = null;
+      _breakerUntil = null;
+      _recentKills.clear();
+      if (!_shuttingDown && !_slots.any((slot) => !slot.dead)) {
+        unawaited(_startOne());
+      }
+    });
+  }
+
   /// Starts a replacement after a short backoff, so a worker that dies during
   /// dictionary load cannot turn into a tight spawn loop or leave the pool
   /// permanently empty.
   void _scheduleRespawn() {
     if (_shuttingDown) {
+      return;
+    }
+    if (_breakerActive) {
+      _waitForBreaker();
       return;
     }
     if (_respawnAttempts >= _maxRespawnAttempts) {
@@ -563,16 +618,16 @@ class RomajiWorkerPool {
     final slot = _slotFor(job.id);
     _jobs.remove(job.id);
     if (slot != null) {
-      _log('conversion exceeded ${requestTimeout.inSeconds}s; worker kept');
-      slot.watchdog?.cancel();
-      slot.watchdog = Timer(requestTimeout, () {
-        if (slot.dead || slot.jobId != job.id) {
-          return;
-        }
-        _log('worker silent for two budgets; replacing it');
-        slot.jobId = null;
-        _dropSlot(slot, kill: true);
-      });
+      final budget = requestTimeout.inSeconds >= 1
+          ? '${requestTimeout.inSeconds}s'
+          : '${requestTimeout.inMilliseconds}ms';
+      _log(
+        'conversion exceeded $budget; replacing the worker '
+        'so a stuck input cannot keep burning CPU',
+      );
+      _noteTimeoutKill();
+      slot.jobId = null;
+      _dropSlot(slot, kill: true);
     }
     if (!job.completer.isCompleted) {
       job.completer.completeError(
@@ -609,6 +664,8 @@ class RomajiWorkerPool {
     _shuttingDown = true;
     _memoryRetry?.cancel();
     _memoryRetry = null;
+    _breakerRetry?.cancel();
+    _breakerRetry = null;
     for (final job in _pending) {
       job.timer?.cancel();
       if (!job.completer.isCompleted) {
