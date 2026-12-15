@@ -121,6 +121,7 @@ class RomajiService {
         status: 504,
         code: 'engine_timeout',
         message: 'conversion exceeded the time limit',
+        retryable: true,
       );
     }
   }
@@ -321,6 +322,10 @@ class RomajiService {
       'hitRateLastHour': metrics.hitRateLastHour,
     },
     'queue': {'pending': pool.pendingJobs, 'workers': pool.workerTotal},
+    'workers': pool.workerTotal,
+    'workersReady': pool.readyWorkers,
+    'queueDepth': pool.pendingJobs,
+    'rssBytes': ProcessInfo.currentRss,
   };
 }
 

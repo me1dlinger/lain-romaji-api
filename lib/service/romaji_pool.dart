@@ -58,12 +58,14 @@ class _Slot {
     required this.inbox,
     required this.replies,
     required this.exitPort,
+    required this.errorPort,
   });
 
   final Isolate isolate;
   final SendPort inbox;
   final ReceivePort replies;
   final ReceivePort exitPort;
+  final ReceivePort errorPort;
   final Completer<void> readyCompleter = Completer<void>();
   bool ready = false;
   bool dead = false;
@@ -87,7 +89,12 @@ class RomajiWorkerPool {
   final Map<int, _Job> _jobs = {};
   int _nextJobId = 1;
   bool _shuttingDown = false;
+  int _respawnAttempts = 0;
   String? _dictionaryHash;
+
+  /// How many consecutive respawns may fail before the pool stops trying. A
+  /// worker that comes up resets the counter.
+  static const int _maxRespawnAttempts = 5;
 
   /// `sha256:...` of the embedded IPADIC payloads, known once [start] ran.
   String? get dictionaryHash => _dictionaryHash;
@@ -98,12 +105,16 @@ class RomajiWorkerPool {
 
   int get busyWorkers => _slots.where((slot) => slot.jobId != null).length;
 
+  int get readyWorkers =>
+      _slots.where((slot) => slot.ready && !slot.dead).length;
+
   int get pendingJobs => _pending.length;
 
   /// Loads the dictionary in every worker and warms it up. Completes when each
   /// slot either became ready or failed; readiness needs at least one slot.
   Future<void> start() async {
     _shuttingDown = false;
+    _respawnAttempts = 0;
     _dictionaryHash ??= computeDictionaryHash();
     await Future.wait([
       for (var i = 0; i < workerCount; i++) _startOne(),
@@ -117,6 +128,12 @@ class RomajiWorkerPool {
     final slot = await _spawn();
     if (slot == null) {
       _log('worker failed to start');
+      _scheduleRespawn();
+      return;
+    }
+    if (slot.dead) {
+      // It died (or errored) during the handshake; its exit handler already
+      // scheduled a replacement.
       return;
     }
     _slots.add(slot);
@@ -128,9 +145,31 @@ class RomajiWorkerPool {
     }
   }
 
+  /// Starts a replacement after a short backoff, so a worker that dies during
+  /// dictionary load cannot turn into a tight spawn loop or leave the pool
+  /// permanently empty.
+  void _scheduleRespawn() {
+    if (_shuttingDown) {
+      return;
+    }
+    if (_respawnAttempts >= _maxRespawnAttempts) {
+      _log('giving up after $_maxRespawnAttempts respawn attempts');
+      return;
+    }
+    _respawnAttempts++;
+    final exponent = _respawnAttempts - 1;
+    final delay = Duration(milliseconds: 250 * (1 << exponent));
+    Timer(delay, () {
+      if (!_shuttingDown) {
+        unawaited(_startOne());
+      }
+    });
+  }
+
   Future<_Slot?> _spawn() async {
     final handshake = ReceivePort();
     final exitPort = ReceivePort();
+    final errorPort = ReceivePort();
     Isolate isolate;
     try {
       isolate = await Isolate.spawn(
@@ -138,9 +177,11 @@ class RomajiWorkerPool {
         handshake.sendPort,
         onExit: exitPort.sendPort,
       );
+      isolate.addErrorListener(errorPort.sendPort);
     } on Object {
       handshake.close();
       exitPort.close();
+      errorPort.close();
       return null;
     }
     SendPort? inbox;
@@ -157,6 +198,7 @@ class RomajiWorkerPool {
     if (inbox == null) {
       isolate.kill(priority: Isolate.immediate);
       exitPort.close();
+      errorPort.close();
       return null;
     }
     final replies = ReceivePort();
@@ -165,9 +207,11 @@ class RomajiWorkerPool {
       inbox: inbox,
       replies: replies,
       exitPort: exitPort,
+      errorPort: errorPort,
     );
     replies.listen((message) => _onMessage(slot, message));
     exitPort.listen((_) => _onExit(slot));
+    errorPort.listen((error) => _onWorkerError(slot, error));
     inbox.send(replies.sendPort);
     return slot;
   }
@@ -179,6 +223,7 @@ class RomajiWorkerPool {
     switch (message['type']) {
       case 'ready':
         slot.ready = true;
+        _respawnAttempts = 0;
         if (!slot.readyCompleter.isCompleted) {
           slot.readyCompleter.complete();
         }
@@ -214,6 +259,19 @@ class RomajiWorkerPool {
     _dropSlot(slot, kill: false);
   }
 
+  void _onWorkerError(_Slot slot, Object? error) {
+    if (slot.dead) {
+      return;
+    }
+    final text = error is List<Object?> && error.isNotEmpty
+        ? '${error.first.runtimeType}: ${_trim(error.first.toString())}'
+        : _trim(error.toString());
+    if (!_shuttingDown) {
+      _log('worker error: $text');
+    }
+    _dropSlot(slot, kill: true);
+  }
+
   /// Removes a slot and fails any job it was running; respawns unless the pool
   /// is shutting down.
   void _dropSlot(_Slot slot, {required bool kill}) {
@@ -224,6 +282,7 @@ class RomajiWorkerPool {
     _slots.remove(slot);
     slot.replies.close();
     slot.exitPort.close();
+    slot.errorPort.close();
     if (kill) {
       slot.isolate.kill(priority: Isolate.immediate);
     }
@@ -240,7 +299,7 @@ class RomajiWorkerPool {
       );
     }
     if (!_shuttingDown) {
-      unawaited(_startOne());
+      _scheduleRespawn();
     }
   }
 
@@ -395,6 +454,7 @@ class RomajiWorkerPool {
             status: 504,
             code: 'engine_timeout',
             message: 'conversion exceeded the time limit',
+            retryable: true,
           ),
         );
       }
@@ -411,6 +471,15 @@ class RomajiWorkerPool {
       }
     }
     return null;
+  }
+
+  /// Test hook: kills one worker isolate directly, without going through the
+  /// pool. Exercises the exit-listener and respawn path.
+  void killWorkerForTest({int index = 0}) {
+    if (index < 0 || index >= _slots.length) {
+      return;
+    }
+    _slots[index].isolate.kill(priority: Isolate.immediate);
   }
 
   Future<void> dispose() async {
@@ -447,6 +516,7 @@ class RomajiWorkerPool {
       slot.dead = true;
       slot.replies.close();
       slot.exitPort.close();
+      slot.errorPort.close();
       slot.isolate.kill(priority: Isolate.immediate);
     }
   }
@@ -456,3 +526,6 @@ void _log(String message) {
   // Engine lifecycle only; never input text.
   stderr.writeln('[romaji] $message');
 }
+
+String _trim(String value) =>
+    value.length <= 200 ? value : '${value.substring(0, 200)}...';
