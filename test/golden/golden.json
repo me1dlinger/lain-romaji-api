@@ -1,0 +1,383 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "spec-example",
+      "preferJapanese": false,
+      "includeWords": true,
+      "lines": [
+        {
+          "text": "作詞 : 椎名林檎"
+        },
+        {
+          "text": "君の名前を呼ぶよ",
+          "tokens": [
+            "君",
+            "の",
+            "名前",
+            "を",
+            "呼ぶよ"
+          ]
+        },
+        {
+          "text": "Hello world"
+        }
+      ],
+      "expected": [
+        null,
+        {
+          "text": "kimi no namae o yobu yo",
+          "words": [
+            "kimi",
+            "no",
+            "namae",
+            "o",
+            "yobu yo"
+          ]
+        },
+        null
+      ],
+      "failures": 0
+    },
+    {
+      "name": "kana-only",
+      "preferJapanese": false,
+      "includeWords": false,
+      "lines": [
+        {
+          "text": "きみのなまえをよぶよ"
+        },
+        {
+          "text": "あのひのことはをわすれない"
+        }
+      ],
+      "expected": [
+        {
+          "text": "kimi no na mae o yobu yo"
+        },
+        {
+          "text": "ano hi no koto wa o wasure nai"
+        }
+      ],
+      "failures": 0
+    },
+    {
+      "name": "kanji-heavy",
+      "preferJapanese": false,
+      "includeWords": true,
+      "lines": [
+        {
+          "text": "東京の夜は静かだ"
+        },
+        {
+          "text": "彼女の心は深い"
+        },
+        {
+          "text": "僕は君を愛している",
+          "tokens": [
+            "僕",
+            "は",
+            "君",
+            "を",
+            "愛して",
+            "いる"
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "text": "tōkyō no yoru wa shizuka da"
+        },
+        {
+          "text": "kanojo no kokoro wa fukai"
+        },
+        {
+          "text": "boku wa kimi o aishi te iru",
+          "words": [
+            "boku",
+            "wa",
+            "kimi",
+            "o",
+            "aishi te",
+            "iru"
+          ]
+        }
+      ],
+      "failures": 0
+    },
+    {
+      "name": "kanji-only-song",
+      "preferJapanese": false,
+      "includeWords": false,
+      "lines": [
+        {
+          "text": "君の名前"
+        },
+        {
+          "text": "呼ぶよ"
+        }
+      ],
+      "expected": [
+        {
+          "text": "kimi no namae"
+        },
+        {
+          "text": "yobu yo"
+        }
+      ],
+      "failures": 0
+    },
+    {
+      "name": "mixed-english",
+      "preferJapanese": false,
+      "includeWords": false,
+      "lines": [
+        {
+          "text": "君の名前を呼ぶよ"
+        },
+        {
+          "text": "Hello world"
+        },
+        {
+          "text": "I love you 東京"
+        },
+        {
+          "text": "Baby, 愛してる"
+        }
+      ],
+      "expected": [
+        {
+          "text": "kimi no namae o yobu yo"
+        },
+        null,
+        {
+          "text": "I love you tōkyō"
+        },
+        {
+          "text": "Baby , itoshi teru"
+        }
+      ],
+      "failures": 0
+    },
+    {
+      "name": "credits",
+      "preferJapanese": false,
+      "includeWords": false,
+      "lines": [
+        {
+          "text": "作词 : A"
+        },
+        {
+          "text": "作詞：B"
+        },
+        {
+          "text": "Lyrics by: C"
+        },
+        {
+          "text": "composed by：D"
+        },
+        {
+          "text": "Arranged by: E"
+        },
+        {
+          "text": "混音 : F"
+        },
+        {
+          "text": "母带：G"
+        },
+        {
+          "text": "Translation by: H"
+        },
+        {
+          "text": "君の名前を呼ぶよ"
+        }
+      ],
+      "expected": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        {
+          "text": "kimi no namae o yobu yo"
+        }
+      ],
+      "failures": 0
+    },
+    {
+      "name": "inline-annotations",
+      "preferJapanese": false,
+      "includeWords": false,
+      "lines": [
+        {
+          "text": "君（きみ）の名前を呼ぶよ"
+        },
+        {
+          "text": "僕(ぼく)は君(きみ)を愛してる"
+        }
+      ],
+      "expected": [
+        {
+          "text": "kimi no namae o yobu yo"
+        },
+        {
+          "text": "boku wa kimi o aishi teru"
+        }
+      ],
+      "failures": 0
+    },
+    {
+      "name": "empty-and-placeholder",
+      "preferJapanese": false,
+      "includeWords": false,
+      "lines": [
+        {
+          "text": ""
+        },
+        {
+          "text": "   "
+        },
+        {
+          "text": "纯音乐"
+        },
+        {
+          "text": "暂无歌词"
+        },
+        {
+          "text": "//"
+        },
+        {
+          "text": "---"
+        },
+        {
+          "text": "君の名前を呼ぶよ"
+        }
+      ],
+      "expected": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        {
+          "text": "kimi no namae o yobu yo"
+        }
+      ],
+      "failures": 0
+    },
+    {
+      "name": "invisible-characters",
+      "preferJapanese": false,
+      "includeWords": false,
+      "lines": [
+        {
+          "text": "君​の 名前　を呼ぶよ"
+        },
+        {
+          "text": "﻿君の名前を呼ぶよ"
+        }
+      ],
+      "expected": [
+        {
+          "text": "kimi no namae o yobu yo"
+        },
+        {
+          "text": "kimi no namae o yobu yo"
+        }
+      ],
+      "failures": 0
+    },
+    {
+      "name": "word-tokens",
+      "preferJapanese": false,
+      "includeWords": true,
+      "lines": [
+        {
+          "text": "その夢の続きを見たい",
+          "tokens": [
+            "その",
+            "夢",
+            "の",
+            "続き",
+            "を",
+            "見たい"
+          ]
+        },
+        {
+          "text": "何もない",
+          "tokens": [
+            "何",
+            "も",
+            "ない"
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "text": "sono yume no tsuzuki o mi tai",
+          "words": [
+            "sono",
+            "yume",
+            "no",
+            "tsuzuki",
+            "o",
+            "mi tai"
+          ]
+        },
+        {
+          "text": "nani mo nai",
+          "words": [
+            "nani",
+            "mo",
+            "nai"
+          ]
+        }
+      ],
+      "failures": 0
+    },
+    {
+      "name": "prefer-japanese-chinese",
+      "preferJapanese": true,
+      "includeWords": false,
+      "lines": [
+        {
+          "text": "我爱你"
+        },
+        {
+          "text": "月亮代表我的心"
+        }
+      ],
+      "expected": [
+        null,
+        {
+          "text": "tsuki akira daihyō waga teki kokoro"
+        }
+      ],
+      "failures": 1
+    },
+    {
+      "name": "half-width-katakana",
+      "preferJapanese": false,
+      "includeWords": false,
+      "lines": [
+        {
+          "text": "ｷﾐﾉﾅﾏｴ"
+        },
+        {
+          "text": "君の名前を呼ぶよ"
+        }
+      ],
+      "expected": [
+        null,
+        {
+          "text": "kimi no namae o yobu yo"
+        }
+      ],
+      "failures": 0
+    }
+  ]
+}
