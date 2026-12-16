@@ -9,6 +9,7 @@ import 'app_config.dart';
 import 'model/api_error.dart';
 import 'router/romaji_router.dart';
 import 'shared/api_key_auth.dart';
+import 'shared/favicon.dart';
 import 'shared/rate_limiter.dart';
 import 'shared/request_log.dart';
 import 'shared/response.dart';
@@ -194,13 +195,7 @@ class LainRomajiApi {
     },
   );
 
-  Response _favicon(Request request) => Response.ok(
-    faviconSvg,
-    headers: {
-      'Content-Type': 'image/svg+xml; charset=utf-8',
-      'Cache-Control': 'public, max-age=86400',
-    },
-  );
+  Response _favicon(Request request) => faviconResponse(request, faviconSvg);
 
   Response _homePage(Request request) => _page(request, renderHomePage);
 

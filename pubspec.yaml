@@ -1,6 +1,6 @@
 name: lain_romaji_api
 description: Japanese lyrics romanization service for Lain.
-version: 1.0.3
+version: 1.0.4
 repository: https://github.com/me1dlinger/lain-romaji-api.git
 publish_to: none
 

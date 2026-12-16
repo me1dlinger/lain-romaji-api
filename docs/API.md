@@ -191,7 +191,7 @@ curl http://localhost:8386/health
 ```json
 {
   "ok": true,
-  "version": "1.0.3",
+  "version": "1.0.4",
   "engine": {
     "name": "kuroshiro+kuromoji",
     "version": "kuroshiro@1.0.5/kuromoji@1.0.5 (Dart)",
